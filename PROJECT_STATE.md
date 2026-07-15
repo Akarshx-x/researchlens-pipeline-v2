@@ -1,7 +1,7 @@
 # ResearchLens — Pipeline v2 — Project State
 **Single source of truth across all chat sessions.** Read this first in any new session — it should remove the need to re-explain context.
 
-Last updated: Session 1 — Part 5 (verification) complete. Only Part 6 (Streamlit UI) remains.
+Last updated: Session 1 — Part 6 (Streamlit UI) complete. All 6 parts built; core pipeline done. GitHub remote + actual cloud deploy still outstanding (intentionally).
 
 ---
 
@@ -118,6 +118,42 @@ in a future session.
   worth remembering if Part 6 sees verification flag a technically-true
   sentence as unverified: check whether it's a wording mismatch before
   assuming the LLM hallucinated.
+- **Raw HTML passed to `st.markdown(..., unsafe_allow_html=True)` must start
+  at column 0 on every line, or it silently mis-renders.** Found in Part 6:
+  a welcome-card block written as a Python triple-quoted string indented to
+  match the surrounding code (8 spaces) rendered its outer `<div>` fine but
+  completely dropped the nested numbered-step `<div>`s — no error, just
+  missing content. Confirmed via a live browser check, not guessed. Fix:
+  build such HTML as flattened single-line f-strings (`"".join(...)` over a
+  list), matching the pattern already used successfully for badges — never
+  a Python-indented multi-line triple-quoted HTML block.
+- **Streamlit's `var(--primary-color)` / `var(--secondary-background-color)`
+  / `var(--text-color)` do not resolve at the document level in this
+  Streamlit version (1.59.2).** Found in Part 6: a CSS-styled "step number"
+  circle using `background: var(--primary-color)` rendered as fully
+  invisible (transparent background, white text, on a white page) — the
+  element existed with correct text/size, the CSS variable itself was just
+  an empty string (confirmed via `getComputedStyle` in a live browser, both
+  on `:root` and the app container). Fix: don't rely on these variables at
+  all — use fixed, theme-neutral colors instead (low-opacity `rgba(120,120,120,…)`
+  overlays for card/sentence backgrounds, a solid hex accent for the step
+  circles). Worth remembering for any future Streamlit styling: don't trust
+  Streamlit CSS variable docs/examples without verifying in this project's
+  actual installed version.
+- **NLI verification can flag a factually correct claim as "not clearly
+  supported" when the source fact comes from a table, not prose.** Found in
+  Part 6 while testing real chat answers: "The total system latency ... is
+  61.7 ms, as shown in Table III" (accurate, matches the source) was flagged
+  0/1 verified. Cause: `split_sentences()` (Part 5) splits on `. ! ?`, but a
+  PDF-extracted table has no sentence-ending punctuation between rows, so
+  the whole table collapsed into one garbled premise
+  ("Stage Latency (ms) Event accumulation... Total 61.7 Power optimization
+  employs..."). The NLI model, trained on grammatical prose, correctly
+  doesn't recognize that blob as clearly entailing the claim. **Deliberately
+  not fixed** — this is an honest limitation (verification appropriately
+  uncertain, not falsely confident) worth keeping and mentioning in the
+  project report, not silently patching around. A real fix would need
+  table-aware chunking in Part 1, out of scope for now.
 - **Deploying to Streamlit Community Cloud requires a GitHub remote.** This
   repo is currently local-only (`git init`, no remote configured).
   Intentionally still not done — creating a public GitHub repo and actually
@@ -138,7 +174,7 @@ in a future session.
 | 3 | Vector store & retrieval — FAISS + LangChain retriever | ✅ Complete | Verified relevant top-k retrieval on a test query |
 | 4 | Generation — Llama 3 via Groq, LangChain RAG chain | ✅ Complete | CLI script: question → grounded answer |
 | 5 | Verification — DeBERTa NLI | ✅ Complete | Per-sentence entailment check vs. source chunk |
-| 6 | Streamlit UI — upload, summary, chat, verification badges | ⬜ Not started | Full app, all prior parts wired together |
+| 6 | Streamlit UI — upload, summary, chat, verification badges | ✅ Complete | Full app, all prior parts wired together, verified live in a browser |
 
 ---
 
@@ -157,7 +193,7 @@ in a future session.
 ├── retrieve.py            ← Part 3 — done: build_retriever() (FAISS + LangChain)
 ├── generate.py            ← Part 4 — done: build_rag_chain() (ChatGroq, LCEL) + safe_invoke() (429 handling)
 ├── verify.py              ← Part 5 — done: verify_sentence() (sentence-decomposed NLI)
-├── app.py                 ← Part 6 — empty stub
+├── app.py                 ← Part 6 — done: upload, auto-summary, chat, verification badges
 ├── data/paper.pdf         ← test PDF, copied from the old project
 ├── .streamlit/
 │   └── secrets.toml.example  ← template for GROQ_API_KEY; real secrets.toml is gitignored
@@ -282,11 +318,33 @@ Add a new entry at the top each session: what was done, what's next.
   500 ms") was correctly flagged as contradiction (98.6%).
 
 **Next:**
-- Start Part 6: Streamlit UI (`app.py`) — file upload, summary display, chat
-  panel, and a verified/unverified badge per generated sentence using
-  `verify_sentence()`. Also where the deployment-readiness work from earlier
-  in this session actually gets wired in: `st.secrets["GROQ_API_KEY"]` (with
-  the `.streamlit/secrets.toml.example` scaffold already in place) passed
-  into `build_rag_chain(retriever, groq_api_key=...)`, and
-  `safe_invoke()` used instead of calling `chain.invoke()` directly so a
-  rate-limit hit shows a friendly message instead of crashing the app.
+- **Part 6 complete:** `app.py` — sidebar (PDF upload, `st.secrets`/`.env`
+  Groq key detection with setup instructions when missing, pipeline-status
+  badges), a landing/welcome card shown before any upload, an
+  auto-generated summary on upload (via `SUMMARY_PROMPT`), and a chat panel
+  — all wired to `build_retriever()`, `build_rag_chain(retriever,
+  groq_api_key=...)`, `safe_invoke()`, and `verify_sentence()` from Parts
+  1–5. Every generated answer (summary and chat) is split into sentences
+  and verified, with a "`N/M` sentences verified" badge plus an expander
+  showing each sentence's verdict and matched source excerpt. Graceful
+  offline mode when no Groq key is configured — shows retrieved passages
+  directly instead of crashing or blocking upload.
+- **Actually launched and drove the app in a real (headless) browser**
+  (Playwright, since `chromium-cli` wasn't available in this environment) —
+  not just a syntax check. Verified: landing state, PDF upload + indexing,
+  auto-summary with verification badges, and a live chat round-trip, all
+  against the real Groq API (key was already configured from earlier this
+  session) and the real `data/paper.pdf`. Found and fixed two real rendering
+  bugs and documented one real (not-fixed) verification limitation — see
+  Decision Log for full detail on all three.
+- `requirements.txt` unchanged — Part 6 needed no new dependencies beyond
+  what Part 0 already installed.
+
+**Next:**
+- Core 6-part pipeline is done. Remaining, not yet started: creating a
+  GitHub remote, pushing, and connecting Streamlit Community Cloud (see
+  Decision Log — intentionally deferred until now that there's a complete
+  app to deploy). Also optional/nice-to-have, not required: a report/
+  deliverables pass per `PROPOSED_WORKFLOW.md`'s original build order, and
+  clearing the two lingering LangChain deprecation warnings
+  (`langchain-community`, `HuggingFaceEmbeddings`) noted in Parts 1 and 3.

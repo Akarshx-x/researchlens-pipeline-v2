@@ -21,7 +21,7 @@ def get_model() -> CrossEncoder:
     return _model
 
 
-def _split_sentences(text: str) -> list[str]:
+def split_sentences(text: str) -> list[str]:
     """Good-enough sentence splitter for decomposing source text into NLI premises."""
     sentences = re.split(r"(?<=[.!?])\s+", text.strip())
     return [s for s in sentences if s]
@@ -40,7 +40,7 @@ def verify_sentence(sentence: str, source_text: str) -> dict:
     id2label = model.config.id2label
     entailment_idx = next(i for i, label in id2label.items() if label == "entailment")
 
-    premises = _split_sentences(source_text) or [source_text]
+    premises = split_sentences(source_text) or [source_text]
     pairs = [(premise, sentence) for premise in premises]
     probs = model.predict(pairs, apply_softmax=True)
 
@@ -64,7 +64,7 @@ if __name__ == "__main__":
     print(f"generated answer:\n{answer}\n")
     print("--- per-sentence verification of the generated answer ---\n")
 
-    for sentence in _split_sentences(answer):
+    for sentence in split_sentences(answer):
         result = verify_sentence(sentence, source_text)
         rounded = {k: round(v, 3) for k, v in result["scores"].items()}
         print(f"sentence: {sentence}")

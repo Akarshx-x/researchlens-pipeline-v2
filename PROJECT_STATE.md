@@ -1,7 +1,7 @@
 # ResearchLens — Pipeline v2 — Project State
 **Single source of truth across all chat sessions.** Read this first in any new session — it should remove the need to re-explain context.
 
-Last updated: Session 1 — Part 0 (scaffolding) complete.
+Last updated: Session 1 — Part 1 (ingestion & chunking) complete.
 
 ---
 
@@ -63,6 +63,11 @@ in a future session.
   stage, not speed of delivery.
 - **Part 0 (scaffolding) stays first**, not deferred to the end — every later
   part needs a working venv/dependencies to run and check its output against.
+- **Chunk size 1000 / overlap 200 for `RecursiveCharacterTextSplitter`.**
+  Standard default for this splitter; produced 51 sane chunks from the
+  9-page test PDF (`data/paper.pdf`) with visible overlap and no obviously
+  broken splits. Revisit only if Part 3 retrieval quality suggests chunks
+  are too coarse/fine — no evidence of that yet.
 
 ---
 
@@ -71,7 +76,7 @@ in a future session.
 | # | Part | Status | Output |
 |---|------|--------|--------|
 | 0 | Scaffolding — venv, git init, folder layout, `requirements.txt` | ✅ Complete | Working environment, all imports verified |
-| 1 | Ingestion & chunking — LangChain loader + splitter | ⬜ Not started | Chunked `Document` objects from `paper.pdf` |
+| 1 | Ingestion & chunking — LangChain loader + splitter | ✅ Complete | 51 chunked `Document` objects from `paper.pdf` |
 | 2 | Embeddings — `all-MiniLM-L6-v2` | ⬜ Not started | Dense vectors per chunk |
 | 3 | Vector store & retrieval — FAISS + LangChain retriever | ⬜ Not started | Verified relevant top-k retrieval on a test query |
 | 4 | Generation — Llama 3 via Groq, LangChain RAG chain | ⬜ Not started | CLI script: question → grounded answer |
@@ -90,7 +95,7 @@ in a future session.
 ├── requirements.txt       ← pinned, installed & import-verified in venv/
 ├── .gitignore             ← venv/, __pycache__/, .env, secrets.toml
 ├── .env.example           ← GROQ_API_KEY placeholder (needed from Part 4)
-├── ingest.py              ← Part 1 — empty stub
+├── ingest.py              ← Part 1 — done: load_and_chunk(), CHUNK_SIZE=1000/OVERLAP=200
 ├── embed.py               ← Part 2 — empty stub
 ├── retrieve.py            ← Part 3 — empty stub
 ├── generate.py            ← Part 4 — empty stub
@@ -138,7 +143,18 @@ Add a new entry at the top each session: what was done, what's next.
   — not acted on, just flagged for Part 1 in case `PyPDFLoader`'s import
   path needs to change.
 
+- **Part 1 complete:** `ingest.py` now has `load_and_chunk(pdf_path)` using
+  `PyPDFLoader` + `RecursiveCharacterTextSplitter` (chunk_size=1000,
+  chunk_overlap=200). Ran against `data/paper.pdf` (an FPGA/neuromorphic
+  vision paper, 9 pages, two-column layout) — produced 51 chunks. Spot-
+  checked first/middle/last chunks: splits look reasonable, overlap is
+  visible, one chunk has a mid-word cut ("EV AS...") that's PDF-extraction
+  noise from the two-column layout, not a splitter bug — not chased further.
+  The `langchain-community` deprecation warning from Session 1 still prints
+  but doesn't affect functionality; left as-is.
+
 **Next:**
-- Start Part 1: ingestion & chunking (`ingest.py`) — `PyPDFLoader` +
-  `RecursiveCharacterTextSplitter` on `data/paper.pdf`, checkpoint by
-  printing chunk count and a few sample chunks.
+- Start Part 2: embeddings (`embed.py`) — `all-MiniLM-L6-v2` via
+  sentence-transformers over the 51 chunks from Part 1, checkpoint by
+  printing vector shape and comparing cosine similarity of a related vs.
+  unrelated chunk pair.

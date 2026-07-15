@@ -1,0 +1,144 @@
+# ResearchLens — Pipeline v2 — Project State
+**Single source of truth across all chat sessions.** Read this first in any new session — it should remove the need to re-explain context.
+
+Last updated: Session 1 — Part 0 (scaffolding) complete.
+
+---
+
+## Project Overview
+
+Rebuild of the research paper summarizer using the assigned RAG toolchain (see
+`PROPOSED_WORKFLOW.md` for full stage-by-stage reasoning), built in small,
+independently-runnable parts instead of one large pipeline, so each stage can
+be understood and verified before the next is added.
+
+**Pipeline:**
+```
+PDF ─► LangChain loader + splitter ─► Sentence-Transformers embeddings
+    ─► FAISS index ─► LangChain retriever ─► Llama 3 (generation)
+    ─► DeBERTa NLI (verification pass) ─► Streamlit UI
+```
+
+**Tech stack (as of Session 1, after concerns raised — see Decision Log):**
+| Component     | Tool                                              |
+|---------------|----------------------------------------------------|
+| LLM           | Llama 3 via **Groq API** (`ChatGroq`) — was Ollama/local |
+| Embeddings    | **`all-MiniLM-L6-v2`** (Sentence-Transformers) — was `allenai-specter` |
+| Vector DB     | FAISS                                              |
+| Retrieval     | LangChain                                          |
+| Verification  | DeBERTa NLI                                        |
+| Frontend      | Streamlit                                          |
+| Language      | Python                                             |
+
+> `PROPOSED_WORKFLOW.md` has been updated (Session 1) to reflect both swaps —
+> Stage 2 and Stage 5 now document the MiniLM/Groq reasoning inline, with a
+> "Revised 15 Jul 2026" note at the top of the doc.
+
+---
+
+## Decision Log
+
+Durable decisions and the reasoning behind them, so they don't get re-litigated
+in a future session.
+
+- **Groq instead of Ollama for Llama 3 generation.** Ollama needs a local
+  daemon and ~4.7GB of model weights — both break on Streamlit Community
+  Cloud's ~1GB RAM container, which is the deployment target for college
+  presentations. Groq serves Llama 3 over an API, so the container never
+  loads model weights. Still satisfies the brief ("Llama 3"), only the
+  hosting mechanism changes. Needs a free Groq API key (`st.secrets` on
+  Streamlit Cloud, `.env` locally). Ollama may stay as an optional local
+  backend for offline dev behind the same LangChain interface, not the
+  deploy path.
+- **`all-MiniLM-L6-v2` instead of `allenai-specter` for embeddings.** SPECTER
+  is trained for document-level (title+abstract) citation-pair similarity;
+  this project needs chunk-level query→passage retrieval, a different
+  granularity. MiniLM is trained on sentence/passage-pair retrieval tasks,
+  is smaller (~80MB vs SPECTER's full BERT size), and is friendlier to the
+  same RAM-constrained cloud container. Still a Sentence-Transformers model,
+  so no deviation from the brief.
+- **Built in numbered parts, not one pass.** Each part (see Milestone
+  Tracker) is a standalone script that can be run and inspected on its own
+  before being wired into the next stage — priority is understanding each
+  stage, not speed of delivery.
+- **Part 0 (scaffolding) stays first**, not deferred to the end — every later
+  part needs a working venv/dependencies to run and check its output against.
+
+---
+
+## Milestone Tracker
+
+| # | Part | Status | Output |
+|---|------|--------|--------|
+| 0 | Scaffolding — venv, git init, folder layout, `requirements.txt` | ✅ Complete | Working environment, all imports verified |
+| 1 | Ingestion & chunking — LangChain loader + splitter | ⬜ Not started | Chunked `Document` objects from `paper.pdf` |
+| 2 | Embeddings — `all-MiniLM-L6-v2` | ⬜ Not started | Dense vectors per chunk |
+| 3 | Vector store & retrieval — FAISS + LangChain retriever | ⬜ Not started | Verified relevant top-k retrieval on a test query |
+| 4 | Generation — Llama 3 via Groq, LangChain RAG chain | ⬜ Not started | CLI script: question → grounded answer |
+| 5 | Verification — DeBERTa NLI | ⬜ Not started | Per-sentence entailment check vs. source chunk |
+| 6 | Streamlit UI — upload, summary, chat, verification badges | ⬜ Not started | Full app, all prior parts wired together |
+
+---
+
+## File Map
+
+```
+~/Desktop/ML/Claude/papersummarizer/
+├── PROPOSED_WORKFLOW.md   ← architecture doc (Groq/MiniLM swaps applied)
+├── PROJECT_STATE.md       ← this file
+├── README.md              ← setup instructions + layout
+├── requirements.txt       ← pinned, installed & import-verified in venv/
+├── .gitignore             ← venv/, __pycache__/, .env, secrets.toml
+├── .env.example           ← GROQ_API_KEY placeholder (needed from Part 4)
+├── ingest.py              ← Part 1 — empty stub
+├── embed.py               ← Part 2 — empty stub
+├── retrieve.py            ← Part 3 — empty stub
+├── generate.py            ← Part 4 — empty stub
+├── verify.py              ← Part 5 — empty stub
+├── app.py                 ← Part 6 — empty stub
+├── data/paper.pdf         ← test PDF, copied from the old project
+└── venv/                  ← Python 3.13 virtual environment (gitignored)
+```
+
+---
+
+## Session Log
+
+Add a new entry at the top each session: what was done, what's next.
+
+### Session 1 — 2026-07-15
+**Did:**
+- Reviewed the old project (`~/Desktop/ML/Claude/Research paper summarizer/`)
+  and confirmed the tech stack in `PROPOSED_WORKFLOW.md` doesn't match what
+  was actually built there (SciBERT/K-Means/PyTorch/Gemini vs. the assigned
+  LangChain/FAISS/Llama3/DeBERTa stack).
+- Decided to build the new stack in a fresh directory
+  (`~/Desktop/ML/Claude/papersummarizer/`) rather than modify the old project
+  in place, since the Streamlit deployment setup carries over but the
+  pipeline internals are a near-total rewrite.
+- Moved `PROPOSED_WORKFLOW.md` into the new folder.
+- Proposed a 7-part build plan (Parts 0–6, see Milestone Tracker) so each
+  pipeline stage can be understood independently.
+- Raised and resolved two design concerns before writing any code: Ollama's
+  cloud-deployment incompatibility (→ switch to Groq) and SPECTER's
+  granularity mismatch for chunk-level retrieval (→ switch to MiniLM). See
+  Decision Log.
+- Created this file to track progress across sessions.
+
+- Updated `PROPOSED_WORKFLOW.md` body text (Stages 2 and 5, build order,
+  approval checklist) to reflect the Groq + MiniLM swaps.
+- **Part 0 complete:** `git init` (branch `main`, no commits yet), venv
+  created (Python 3.13.7), folder layout scaffolded (empty stage-stub
+  scripts + `data/`), `requirements.txt` written unpinned then installed and
+  frozen to exact resolved versions (see file — langchain 1.3.13, torch
+  2.13.0, streamlit 1.59.2, etc.), all imports verified working in the venv.
+  Copied `data/paper.pdf` from the old project as the test PDF.
+- Noted one non-blocking item: `langchain-community` prints a deprecation
+  warning on import (LangChain is migrating loaders to standalone packages)
+  — not acted on, just flagged for Part 1 in case `PyPDFLoader`'s import
+  path needs to change.
+
+**Next:**
+- Start Part 1: ingestion & chunking (`ingest.py`) — `PyPDFLoader` +
+  `RecursiveCharacterTextSplitter` on `data/paper.pdf`, checkpoint by
+  printing chunk count and a few sample chunks.

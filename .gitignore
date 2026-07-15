@@ -1,0 +1,12 @@
+venv/
+__pycache__/
+*.pyc
+.DS_Store
+
+# secrets — never commit API keys
+.env
+.streamlit/secrets.toml
+
+# generated at runtime
+*.faiss
+*.pkl

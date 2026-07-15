@@ -1,7 +1,7 @@
 # ResearchLens — Pipeline v2 — Project State
 **Single source of truth across all chat sessions.** Read this first in any new session — it should remove the need to re-explain context.
 
-Last updated: Session 1 — Part 4 complete + deployment-readiness pass (secrets scaffold, rate-limit handling, deployment docs). Parts 5–6 still not started.
+Last updated: Session 1 — Part 5 (verification) complete. Only Part 6 (Streamlit UI) remains.
 
 ---
 
@@ -90,12 +90,34 @@ in a future session.
   function. The standalone Part 1–5 scripts keep using `.env` — only
   `app.py` needs the `st.secrets` path, and that wiring itself still waits
   for Part 6.
-- **Part 5's DeBERTa NLI model choice must stay small.**
-  `microsoft/deberta-large-mnli` (~1.5GB) risks recreating the exact RAM-wall
-  problem that ruled out Ollama. Default to the smaller alternative already
-  named in `PROPOSED_WORKFLOW.md`, `cross-encoder/nli-deberta-v3-base`,
-  when Part 5 starts — decide this explicitly rather than defaulting to the
-  larger checkpoint. Still pending — `verify.py` isn't written yet.
+- **Part 5's DeBERTa NLI model choice must stay small.** **Done:** used
+  `cross-encoder/nli-deberta-v3-base` (not `deberta-large-mnli`) as planned.
+- **NLI premise must be a single sentence, not a whole chunk.** Discovered
+  in Part 5 testing: passing an entire ~1000-char retrieved chunk as the NLI
+  premise diluted the signal to a flat "neutral" for every hypothesis
+  tested, true or false — the model is trained on single-sentence
+  premise/hypothesis pairs (SNLI/MultiNLI-style), not multi-topic
+  paragraphs. Fix: `verify_sentence()` in `verify.py` splits the source text
+  into individual sentences, scores the hypothesis against each one, and
+  keeps whichever premise sentence gives the highest entailment score. This
+  is the standard technique for long-premise NLI and fixed the issue
+  completely — both real generated sentences then verified correctly
+  (>99% entailment confidence) against their true matching source sentences.
+- **NLI is sensitive to exact numeric/quantifier phrasing, not just factual
+  correctness.** Also found in Part 5 testing: hypothesis "about 62 ms"
+  scored as *contradiction* (96%) against premise "below 62 ms", even
+  though a human would call that correct — the model reacts to the
+  "about" vs. "below" wording mismatch, not the underlying number. Relatedly,
+  "below 500 ms" scored as *entailment* against "below 62 ms" — which is
+  actually correct NLI behavior (below 62 logically implies below 500), not
+  a bug, but it means "different number" isn't automatically a valid
+  adversarial test case. The real generated answers from `generate.py`
+  happened to reuse the source's own phrasing ("below 62 ms," not "about 62
+  ms") since the LLM is grounded in retrieved text, so this didn't cause
+  false negatives in the Part 5 checkpoint — but it's a real limitation
+  worth remembering if Part 6 sees verification flag a technically-true
+  sentence as unverified: check whether it's a wording mismatch before
+  assuming the LLM hallucinated.
 - **Deploying to Streamlit Community Cloud requires a GitHub remote.** This
   repo is currently local-only (`git init`, no remote configured).
   Intentionally still not done — creating a public GitHub repo and actually
@@ -115,7 +137,7 @@ in a future session.
 | 2 | Embeddings — `all-MiniLM-L6-v2` | ✅ Complete | `(51, 384)` array, verified via cosine similarity |
 | 3 | Vector store & retrieval — FAISS + LangChain retriever | ✅ Complete | Verified relevant top-k retrieval on a test query |
 | 4 | Generation — Llama 3 via Groq, LangChain RAG chain | ✅ Complete | CLI script: question → grounded answer |
-| 5 | Verification — DeBERTa NLI | ⬜ Not started | Per-sentence entailment check vs. source chunk |
+| 5 | Verification — DeBERTa NLI | ✅ Complete | Per-sentence entailment check vs. source chunk |
 | 6 | Streamlit UI — upload, summary, chat, verification badges | ⬜ Not started | Full app, all prior parts wired together |
 
 ---
@@ -134,7 +156,7 @@ in a future session.
 ├── embed.py               ← Part 2 — done: embed_chunks(), cosine_similarity()
 ├── retrieve.py            ← Part 3 — done: build_retriever() (FAISS + LangChain)
 ├── generate.py            ← Part 4 — done: build_rag_chain() (ChatGroq, LCEL) + safe_invoke() (429 handling)
-├── verify.py              ← Part 5 — empty stub
+├── verify.py              ← Part 5 — done: verify_sentence() (sentence-decomposed NLI)
 ├── app.py                 ← Part 6 — empty stub
 ├── data/paper.pdf         ← test PDF, copied from the old project
 ├── .streamlit/
@@ -245,11 +267,26 @@ Add a new entry at the top each session: what was done, what's next.
     connecting Streamlit Cloud — there's no complete app to deploy yet
     (Parts 5–6 remain). Doing so now would mean deploying half a pipeline.
 
+- **Part 5 complete:** `verify.py` has `verify_sentence(sentence,
+  source_text)` using `cross-encoder/nli-deberta-v3-base`. Hit and fixed two
+  real issues along the way (see Decision Log for full detail): (1) a whole
+  chunk as premise diluted every NLI verdict to "neutral" — fixed by
+  decomposing the source into sentences and keeping the best-matching one;
+  (2) NLI is sensitive to exact numeric phrasing ("about" vs. "below"), and
+  a naive "different number" adversarial test can accidentally be a true
+  logical entailment rather than a contradiction ("below 500ms" is implied
+  by "below 62ms") — fixed by using "exceeding 500 ms" instead. Checkpoint,
+  run against the real Part 4 pipeline output: both actual generated
+  sentences verified as entailment (>99% confidence) against their correct
+  matching source sentences, and a deliberately false sentence ("exceeding
+  500 ms") was correctly flagged as contradiction (98.6%).
+
 **Next:**
-- Start Part 5: verification (`verify.py`) — DeBERTa NLI entailment check
-  using `cross-encoder/nli-deberta-v3-base` (small checkpoint, per the
-  Decision Log — not `deberta-large-mnli`). For each generated sentence from
-  Part 4, run NLI with the retrieved source chunk as premise and the
-  sentence as hypothesis (entailment → verified, contradiction/neutral →
-  flagged). Checkpoint: test on a deliberately wrong sentence to confirm it
-  actually gets flagged, not just rubber-stamped.
+- Start Part 6: Streamlit UI (`app.py`) — file upload, summary display, chat
+  panel, and a verified/unverified badge per generated sentence using
+  `verify_sentence()`. Also where the deployment-readiness work from earlier
+  in this session actually gets wired in: `st.secrets["GROQ_API_KEY"]` (with
+  the `.streamlit/secrets.toml.example` scaffold already in place) passed
+  into `build_rag_chain(retriever, groq_api_key=...)`, and
+  `safe_invoke()` used instead of calling `chain.invoke()` directly so a
+  rate-limit hit shows a friendly message instead of crashing the app.

@@ -1,7 +1,7 @@
 # ResearchLens — Pipeline v2 — Project State
 **Single source of truth across all chat sessions.** Read this first in any new session — it should remove the need to re-explain context.
 
-Last updated: Session 1 — Tech-stack audit (clean) + edge-case hardening pass: 4 real bugs found and fixed (corrupt PDF, text-less PDF, invalid API key, verification running on error messages). GitHub remote + actual cloud deploy still outstanding (intentionally) — deployment prep in progress.
+Last updated: Session 1 — Deployment-readiness confirmed at the code level (see checklist in Decision Log). GitHub push deliberately paused — user chose "get ready, don't push yet" when asked; `gh` is authenticated and the exact command is documented below for whenever they're ready.
 
 ---
 
@@ -246,6 +246,33 @@ in a future session.
   doing it now would mean pushing/deploying half a pipeline. Flagged here so
   it isn't forgotten as a last step, not done as part of this "deployment
   readiness" pass.
+- **Final deployment-readiness checklist (Session 1, after the app was
+  functionally complete + hardened) — all confirmed, all clean:**
+  - `.env` and `.streamlit/secrets.toml` never appear anywhere in git
+    history (`git log --all --full-history`), and no real API key string
+    appears in any commit diff — checked directly, not assumed.
+  - `.gitignore` correctly excludes `venv/`, `.env`, `.streamlit/secrets.toml`,
+    `__pycache__/`, `*.pyc`, `.DS_Store`.
+  - No hardcoded local absolute paths (`/Users/akarsh/...`) anywhere in the
+    tracked `.py` files — grepped directly, zero hits.
+  - `requirements.txt` byte-for-byte matches the actually-installed,
+    actually-tested venv versions (`pip freeze` diffed against the file).
+  - `gh` CLI is installed and authenticated (account `Akarshx-x`), so
+    creating the repo and pushing is a single confirmed command away.
+  - **Deliberately paused here, by explicit user choice** — asked whether to
+    push now (public repo / private repo / not yet); user chose "get ready,
+    don't push yet." Exact command for whenever they're ready:
+    ```
+    cd "~/Desktop/ML/Claude/papersummarizer"
+    gh repo create papersummarizer --public --source=. --remote=origin
+    git push -u origin main
+    ```
+    After that, Streamlit Community Cloud connection is a manual step on
+    Streamlit's own site (needs the user's own login — not something doable
+    from here): share.streamlit.io → New app → pick the repo/branch
+    (`main`) → main file path `app.py` → in Advanced settings, paste
+    `GROQ_API_KEY` into the Secrets box (TOML format:
+    `GROQ_API_KEY = "gsk_..."`) → Deploy.
 
 ---
 
@@ -455,11 +482,19 @@ Add a new entry at the top each session: what was done, what's next.
   Re-ran the entire existing test suite (upload/summary/chat flow, all 3
   summary lengths, file removal) after the fixes — all still pass.
 
+- **Ran the final deployment-readiness checklist** (secrets never in git
+  history, `.gitignore` correctness, no hardcoded local paths,
+  `requirements.txt` matches the tested venv exactly, `gh` CLI
+  authenticated). All clean — see the checklist in Decision Log for exact
+  checks run. Asked whether to create the GitHub repo and push now; user
+  chose to hold off ("get ready, don't push yet"). Exact command to run
+  when ready is documented in the Decision Log entry above.
+
 **Next:**
-- Core pipeline + guide-required summary lengths + edge-case hardening are
-  done. Remaining, not yet started: creating a GitHub remote, pushing, and
-  connecting Streamlit Community Cloud (see Decision Log — intentionally
-  deferred until now that there's a complete, hardened app to deploy). Also
+- Code is fully built, hardened, and deployment-ready. The only remaining
+  step is the user explicitly triggering the GitHub push (command in
+  Decision Log) and then manually connecting Streamlit Community Cloud
+  (also documented there — needs the user's own login). Also
   optional/nice-to-have, not required: a report/deliverables pass per
   `PROPOSED_WORKFLOW.md`'s original build order, and clearing the two
   lingering LangChain deprecation warnings (`langchain-community`,

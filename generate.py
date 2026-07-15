@@ -3,6 +3,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+from groq import RateLimitError
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.runnables import RunnablePassthrough
@@ -30,9 +31,18 @@ def format_docs(docs) -> str:
     return "\n\n".join(doc.page_content for doc in docs)
 
 
-def build_rag_chain(retriever):
-    """LangChain retriever -> a runnable chain: question in, grounded answer out."""
-    llm = ChatGroq(model=MODEL_NAME, temperature=0)
+def build_rag_chain(retriever, groq_api_key: str | None = None):
+    """LangChain retriever -> a runnable chain: question in, grounded answer out.
+
+    groq_api_key is optional so callers can pass one explicitly (e.g. Part 6's
+    Streamlit app reading st.secrets) instead of relying on the GROQ_API_KEY
+    env var, which only exists for local/CLI use via .env.
+    """
+    llm_kwargs = {"model": MODEL_NAME, "temperature": 0}
+    if groq_api_key:
+        llm_kwargs["groq_api_key"] = groq_api_key
+    llm = ChatGroq(**llm_kwargs)
+
     return (
         {"context": retriever | format_docs, "question": RunnablePassthrough()}
         | PROMPT
@@ -41,13 +51,33 @@ def build_rag_chain(retriever):
     )
 
 
+RATE_LIMIT_MESSAGE = (
+    "Groq's free-tier rate limit was hit (too many requests/tokens in a short "
+    "window). Please wait a moment and try again."
+)
+
+
+def safe_invoke(chain, question: str) -> str:
+    """Run the chain, turning a Groq 429 into a friendly message instead of a crash.
+
+    Deployment note: once this app is live, the Groq API key's rate limit
+    (6,000 tokens/min on the free tier, confirmed live 15 Jul 2026) is shared
+    across every concurrent user, not per-visitor — so hitting this path is
+    more likely under real traffic than during solo local testing.
+    """
+    try:
+        return chain.invoke(question)
+    except RateLimitError:
+        return RATE_LIMIT_MESSAGE
+
+
 if __name__ == "__main__":
     chunks = load_and_chunk("data/paper.pdf")
     retriever = build_retriever(chunks)
     chain = build_rag_chain(retriever)
 
     question = "What is the total system latency of the pipeline, and what dominates it?"
-    answer = chain.invoke(question)
+    answer = safe_invoke(chain, question)
 
     print(f"question: {question}\n")
     print(f"answer:\n{answer}")

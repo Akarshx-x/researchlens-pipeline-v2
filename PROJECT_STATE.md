@@ -1,7 +1,7 @@
 # ResearchLens — Pipeline v2 — Project State
 **Single source of truth across all chat sessions.** Read this first in any new session — it should remove the need to re-explain context.
 
-Last updated: Session 1 — Part 4 (generation) complete.
+Last updated: Session 1 — Part 4 complete + deployment-readiness pass (secrets scaffold, rate-limit handling, deployment docs). Parts 5–6 still not started.
 
 ---
 
@@ -72,29 +72,37 @@ in a future session.
   6,000 tokens/minute** (confirmed live from the API's rate-limit response
   headers, 15 Jul 2026 — not from Groq's docs, which may quote different
   numbers). Fine for solo dev. **Once deployed, this budget is shared across
-  every concurrent visitor to the app**, not per-user — worth a graceful
-  fallback (catch the 429, show a retry message) rather than letting the
-  chain raise. Not yet implemented — planned for Part 4's chain or Part 6's
-  UI, not decided which yet.
+  every concurrent visitor to the app**, not per-user. **Done:**
+  `generate.py` now has `safe_invoke(chain, question)`, which catches
+  `groq.RateLimitError` and returns a friendly retry message instead of
+  letting the chain raise. `app.py` (Part 6) should call `safe_invoke()`
+  rather than `chain.invoke()` directly.
 - **Secrets handling must change for deployment.** `.env` +
   `python-dotenv` (current setup) only works locally and won't exist on
   Streamlit Cloud. The old project already solved this for its Gemini key —
   reuse that exact pattern in Part 6's `app.py`:
   `st.secrets["GROQ_API_KEY"]` with a `try/except (KeyError,
-  FileNotFoundError)` fallback to `""`, backed by a gitignored
-  `.streamlit/secrets.toml` locally and the Streamlit Cloud Settings →
-  Secrets dashboard in production. The standalone Part 1–5 scripts can keep
-  using `.env` — only `app.py` needs the `st.secrets` path.
+  FileNotFoundError)` fallback to `""`. **Done (scaffold only):**
+  `.streamlit/secrets.toml.example` created (gitignore already covered
+  `.streamlit/secrets.toml` itself since Part 0). `build_rag_chain()` in
+  `generate.py` now accepts an optional `groq_api_key` param so `app.py` can
+  pass `st.secrets["GROQ_API_KEY"]` straight in later without changing this
+  function. The standalone Part 1–5 scripts keep using `.env` — only
+  `app.py` needs the `st.secrets` path, and that wiring itself still waits
+  for Part 6.
 - **Part 5's DeBERTa NLI model choice must stay small.**
   `microsoft/deberta-large-mnli` (~1.5GB) risks recreating the exact RAM-wall
   problem that ruled out Ollama. Default to the smaller alternative already
   named in `PROPOSED_WORKFLOW.md`, `cross-encoder/nli-deberta-v3-base`,
   when Part 5 starts — decide this explicitly rather than defaulting to the
-  larger checkpoint.
+  larger checkpoint. Still pending — `verify.py` isn't written yet.
 - **Deploying to Streamlit Community Cloud requires a GitHub remote.** This
-  repo is currently local-only (`git init`, no remote configured). Not
-  needed until Part 6 is functionally complete — noted here so it isn't
-  forgotten as a last step.
+  repo is currently local-only (`git init`, no remote configured).
+  Intentionally still not done — creating a public GitHub repo and actually
+  deploying only makes sense once Part 6 gives the app something to deploy;
+  doing it now would mean pushing/deploying half a pipeline. Flagged here so
+  it isn't forgotten as a last step, not done as part of this "deployment
+  readiness" pass.
 
 ---
 
@@ -125,10 +133,12 @@ in a future session.
 ├── ingest.py              ← Part 1 — done: load_and_chunk(), CHUNK_SIZE=1000/OVERLAP=200
 ├── embed.py               ← Part 2 — done: embed_chunks(), cosine_similarity()
 ├── retrieve.py            ← Part 3 — done: build_retriever() (FAISS + LangChain)
-├── generate.py            ← Part 4 — done: build_rag_chain() (ChatGroq, LCEL)
+├── generate.py            ← Part 4 — done: build_rag_chain() (ChatGroq, LCEL) + safe_invoke() (429 handling)
 ├── verify.py              ← Part 5 — empty stub
 ├── app.py                 ← Part 6 — empty stub
 ├── data/paper.pdf         ← test PDF, copied from the old project
+├── .streamlit/
+│   └── secrets.toml.example  ← template for GROQ_API_KEY; real secrets.toml is gitignored
 └── venv/                  ← Python 3.13 virtual environment (gitignored)
 ```
 
@@ -217,9 +227,29 @@ Add a new entry at the top each session: what was done, what's next.
   back an accurate, grounded answer (~62 ms, dominated by data
   transfer/software processing, not the FPGA core) matching the source PDF.
 
+- Discussed what deploying to Streamlit Community Cloud would require;
+  logged four items in the Decision Log (Groq rate limits/shared quota,
+  `st.secrets` handling, DeBERTa model size, GitHub remote).
+- **Deployment-readiness pass** (everything actionable now, given Parts 5–6
+  don't exist yet — deliberately *not* an actual deploy):
+  - `generate.py`: added `safe_invoke()` (catches `groq.RateLimitError`,
+    returns a friendly message) and made `build_rag_chain()` accept an
+    optional `groq_api_key` param for Part 6 to pass `st.secrets` through.
+    Re-ran the Part 4 checkpoint to confirm nothing broke.
+  - Added `.streamlit/secrets.toml.example` (template only; the real
+    `secrets.toml` was already gitignored since Part 0).
+  - Added a "Deployment" section to `README.md` documenting the secrets
+    pattern, rate limits, DeBERTa sizing decision, and CPU-torch handling —
+    written now so it doesn't need to be reconstructed later.
+  - Deliberately **not done**: creating a GitHub repo, pushing, or
+    connecting Streamlit Cloud — there's no complete app to deploy yet
+    (Parts 5–6 remain). Doing so now would mean deploying half a pipeline.
+
 **Next:**
-- Start Part 5: verification (`verify.py`) — DeBERTa NLI entailment check.
-  For each generated sentence from Part 4, run NLI with the retrieved source
-  chunk as premise and the sentence as hypothesis (entailment → verified,
-  contradiction/neutral → flagged). Checkpoint: test on a deliberately wrong
-  sentence to confirm it actually gets flagged, not just rubber-stamped.
+- Start Part 5: verification (`verify.py`) — DeBERTa NLI entailment check
+  using `cross-encoder/nli-deberta-v3-base` (small checkpoint, per the
+  Decision Log — not `deberta-large-mnli`). For each generated sentence from
+  Part 4, run NLI with the retrieved source chunk as premise and the
+  sentence as hypothesis (entailment → verified, contradiction/neutral →
+  flagged). Checkpoint: test on a deliberately wrong sentence to confirm it
+  actually gets flagged, not just rubber-stamped.

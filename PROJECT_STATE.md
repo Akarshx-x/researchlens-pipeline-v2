@@ -1,7 +1,7 @@
 # ResearchLens — Pipeline v2 — Project State
 **Single source of truth across all chat sessions.** Read this first in any new session — it should remove the need to re-explain context.
 
-Last updated: Session 1 — Part 2 (embeddings) complete.
+Last updated: Session 1 — Part 3 (vector store & retrieval) complete.
 
 ---
 
@@ -78,7 +78,7 @@ in a future session.
 | 0 | Scaffolding — venv, git init, folder layout, `requirements.txt` | ✅ Complete | Working environment, all imports verified |
 | 1 | Ingestion & chunking — LangChain loader + splitter | ✅ Complete | 51 chunked `Document` objects from `paper.pdf` |
 | 2 | Embeddings — `all-MiniLM-L6-v2` | ✅ Complete | `(51, 384)` array, verified via cosine similarity |
-| 3 | Vector store & retrieval — FAISS + LangChain retriever | ⬜ Not started | Verified relevant top-k retrieval on a test query |
+| 3 | Vector store & retrieval — FAISS + LangChain retriever | ✅ Complete | Verified relevant top-k retrieval on a test query |
 | 4 | Generation — Llama 3 via Groq, LangChain RAG chain | ⬜ Not started | CLI script: question → grounded answer |
 | 5 | Verification — DeBERTa NLI | ⬜ Not started | Per-sentence entailment check vs. source chunk |
 | 6 | Streamlit UI — upload, summary, chat, verification badges | ⬜ Not started | Full app, all prior parts wired together |
@@ -97,7 +97,7 @@ in a future session.
 ├── .env.example           ← GROQ_API_KEY placeholder (needed from Part 4)
 ├── ingest.py              ← Part 1 — done: load_and_chunk(), CHUNK_SIZE=1000/OVERLAP=200
 ├── embed.py               ← Part 2 — done: embed_chunks(), cosine_similarity()
-├── retrieve.py            ← Part 3 — empty stub
+├── retrieve.py            ← Part 3 — done: build_retriever() (FAISS + LangChain)
 ├── generate.py            ← Part 4 — empty stub
 ├── verify.py              ← Part 5 — empty stub
 ├── app.py                 ← Part 6 — empty stub
@@ -162,8 +162,24 @@ Add a new entry at the top each session: what was done, what's next.
   expected. Model weights (~80MB) auto-download from Hugging Face on first
   run and cache locally after.
 
+- **Part 3 complete:** `retrieve.py` has `build_retriever(chunks, k=3)` —
+  builds a `FAISS.from_documents()` index using LangChain's
+  `HuggingFaceEmbeddings` (same `all-MiniLM-L6-v2` model as Part 2, so
+  retrieval and standalone embedding stay consistent) and returns
+  `.as_retriever()`. Checkpoint query: "What is the total system latency of
+  the pipeline?" — top-3 results all came from the correct section (page 3,
+  Performance Optimization), including the exact latency-breakdown table
+  with the answer (61.7 ms total). Strong signal retrieval is actually
+  finding relevant content, not just similar-looking noise.
+- Noted another non-blocking deprecation: LangChain's `HuggingFaceEmbeddings`
+  (from `langchain_community.embeddings`) warns it's moving to a standalone
+  `langchain-huggingface` package before 1.0. Not switched yet — same
+  "flag, don't chase" treatment as the Part 1 `langchain-community` warning.
+  Worth a cleanup pass later if these accumulate.
+
 **Next:**
-- Start Part 3: vector store & retrieval (`retrieve.py`) — FAISS index over
-  the Part 2 embeddings, wrapped as a LangChain retriever, checkpoint by
-  running a hand-written query against the paper and confirming the top-k
-  retrieved chunks are actually relevant.
+- Start Part 4: generation (`generate.py`) — Llama 3 via Groq (`ChatGroq`),
+  wired into a LangChain RAG chain using the Part 3 retriever. Requires a
+  Groq API key in `.env` (see `.env.example`) before it can run. Checkpoint:
+  CLI script, ask a question, get a generated answer grounded in retrieved
+  chunks.

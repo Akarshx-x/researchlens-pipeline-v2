@@ -68,6 +68,33 @@ in a future session.
   9-page test PDF (`data/paper.pdf`) with visible overlap and no obviously
   broken splits. Revisit only if Part 3 retrieval quality suggests chunks
   are too coarse/fine — no evidence of that yet.
+- **Groq key is a free-tier, personal-account key: 14,400 requests/day,
+  6,000 tokens/minute** (confirmed live from the API's rate-limit response
+  headers, 15 Jul 2026 — not from Groq's docs, which may quote different
+  numbers). Fine for solo dev. **Once deployed, this budget is shared across
+  every concurrent visitor to the app**, not per-user — worth a graceful
+  fallback (catch the 429, show a retry message) rather than letting the
+  chain raise. Not yet implemented — planned for Part 4's chain or Part 6's
+  UI, not decided which yet.
+- **Secrets handling must change for deployment.** `.env` +
+  `python-dotenv` (current setup) only works locally and won't exist on
+  Streamlit Cloud. The old project already solved this for its Gemini key —
+  reuse that exact pattern in Part 6's `app.py`:
+  `st.secrets["GROQ_API_KEY"]` with a `try/except (KeyError,
+  FileNotFoundError)` fallback to `""`, backed by a gitignored
+  `.streamlit/secrets.toml` locally and the Streamlit Cloud Settings →
+  Secrets dashboard in production. The standalone Part 1–5 scripts can keep
+  using `.env` — only `app.py` needs the `st.secrets` path.
+- **Part 5's DeBERTa NLI model choice must stay small.**
+  `microsoft/deberta-large-mnli` (~1.5GB) risks recreating the exact RAM-wall
+  problem that ruled out Ollama. Default to the smaller alternative already
+  named in `PROPOSED_WORKFLOW.md`, `cross-encoder/nli-deberta-v3-base`,
+  when Part 5 starts — decide this explicitly rather than defaulting to the
+  larger checkpoint.
+- **Deploying to Streamlit Community Cloud requires a GitHub remote.** This
+  repo is currently local-only (`git init`, no remote configured). Not
+  needed until Part 6 is functionally complete — noted here so it isn't
+  forgotten as a last step.
 
 ---
 

@@ -1,7 +1,7 @@
 # ResearchLens — Pipeline v2 — Project State
 **Single source of truth across all chat sessions.** Read this first in any new session — it should remove the need to re-explain context.
 
-Last updated: Session 1 — Deployment-readiness confirmed at the code level (see checklist in Decision Log). GitHub push deliberately paused — user chose "get ready, don't push yet" when asked; `gh` is authenticated and the exact command is documented below for whenever they're ready.
+Last updated: Session 1 — Pushed to GitHub: github.com/Akarshx-x/researchlens-pipeline-v2 (public, separate from the old rejected-stack repo). Remaining step: connect Streamlit Community Cloud (manual, needs user's own login).
 
 ---
 
@@ -259,14 +259,28 @@ in a future session.
     actually-tested venv versions (`pip freeze` diffed against the file).
   - `gh` CLI is installed and authenticated (account `Akarshx-x`), so
     creating the repo and pushing is a single confirmed command away.
-  - **Deliberately paused here, by explicit user choice** — asked whether to
-    push now (public repo / private repo / not yet); user chose "get ready,
-    don't push yet." Exact command for whenever they're ready:
+  - **Pushed.** First asked whether to push (public/private/not yet) — user
+    initially chose to hold off, then came back next turn asking "should I
+    push it" and raised a real question: they'd already pushed the *old*
+    rejected-stack version to `github.com/Akarshx-x/research-paper-summarizer`
+    (confirmed via that repo's `git remote -v` — single commit, 2026-07-10).
+    Recommended a **separate new repo**, not modifying the old one: this
+    project's git history is unrelated to the old repo's (would need a
+    destructive force-push to combine them), and the old repo is actually
+    useful to keep as evidence of the "before" state for the guide (backs up
+    `PROPOSED_WORKFLOW.md`'s own "why we're redoing this" narrative). User
+    agreed, chose the repo name (`researchlens-pipeline-v2`, matching the
+    project's actual internal name/version rather than an ad hoc modifier)
+    and visibility (public, matching the old repo) via explicit confirmation.
+    Created and pushed:
     ```
-    cd "~/Desktop/ML/Claude/papersummarizer"
-    gh repo create papersummarizer --public --source=. --remote=origin
+    gh repo create researchlens-pipeline-v2 --public --source=. --remote=origin
     git push -u origin main
     ```
+    Now live: **github.com/Akarshx-x/researchlens-pipeline-v2**. Verified
+    post-push via `gh api .../git/trees/main` that the file list on GitHub
+    exactly matches what's tracked locally — no `.env`, no `venv/`, no real
+    `.streamlit/secrets.toml` leaked.
     After that, Streamlit Community Cloud connection is a manual step on
     Streamlit's own site (needs the user's own login — not something doable
     from here): share.streamlit.io → New app → pick the repo/branch
@@ -499,11 +513,18 @@ Add a new entry at the top each session: what was done, what's next.
   drawn from facts already established and verified in this session — no
   new/unverified claims.
 
+- **Pushed to GitHub** as a new, separate repo (not modifying the old
+  rejected-stack repo — see Decision Log for the full reasoning and the
+  exact commands used). Live at
+  **github.com/Akarshx-x/researchlens-pipeline-v2** (public). Verified no
+  secrets leaked and the remote file list matches local exactly.
+
 **Next:**
-- Code is fully built, hardened, and deployment-ready. The only remaining
-  step is the user explicitly triggering the GitHub push (command in
-  Decision Log) and then manually connecting Streamlit Community Cloud
-  (also documented there — needs the user's own login). Also
+- Code is fully built, hardened, deployed to GitHub. The only remaining
+  step is manually connecting Streamlit Community Cloud (share.streamlit.io
+  → New app → this repo, `main` branch, `app.py` → paste `GROQ_API_KEY`
+  into Advanced settings → Secrets — full steps in the Decision Log entry
+  above). Needs the user's own Streamlit login, not doable from here. Also
   optional/nice-to-have, not required: a report/deliverables pass per
   `PROPOSED_WORKFLOW.md`'s original build order, and clearing the two
   lingering LangChain deprecation warnings (`langchain-community`,

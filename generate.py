@@ -3,7 +3,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-from groq import RateLimitError
+from groq import AuthenticationError, GroqError, RateLimitError
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.runnables import RunnablePassthrough
@@ -56,9 +56,22 @@ RATE_LIMIT_MESSAGE = (
     "window). Please wait a moment and try again."
 )
 
+AUTH_ERROR_MESSAGE = (
+    "Groq rejected the API key (invalid, revoked, or expired). Check the key "
+    "in your .env / secrets.toml, or generate a new one at "
+    "console.groq.com/keys."
+)
+
+GROQ_UNAVAILABLE_MESSAGE = (
+    "Couldn't reach Groq's API right now. Please try again in a moment."
+)
+
 
 def safe_invoke(chain, chain_input) -> str:
-    """Run the chain, turning a Groq 429 into a friendly message instead of a crash.
+    """Run the chain, turning known Groq failures into a friendly message
+    instead of a crash — confirmed live that an unhandled Groq exception
+    otherwise surfaces as a raw Python traceback (with local file paths) in
+    the Streamlit UI, which is what this guards against.
 
     chain_input is whatever the chain's first step expects — a bare question
     string for build_rag_chain()'s retriever-driven chains, or a
@@ -75,6 +88,25 @@ def safe_invoke(chain, chain_input) -> str:
         return chain.invoke(chain_input)
     except RateLimitError:
         return RATE_LIMIT_MESSAGE
+    except AuthenticationError:
+        return AUTH_ERROR_MESSAGE
+    except GroqError:
+        # Base class for every other Groq failure (network issues, 5xx, bad
+        # request, etc.) — deliberately after the two specific excepts above
+        # so those get their own more useful message first.
+        return GROQ_UNAVAILABLE_MESSAGE
+
+
+ERROR_MESSAGES = {RATE_LIMIT_MESSAGE, AUTH_ERROR_MESSAGE, GROQ_UNAVAILABLE_MESSAGE}
+
+
+def is_error_message(answer: str) -> bool:
+    """True if safe_invoke() returned one of its own fallback strings rather
+    than a real generated answer — callers should skip NLI verification and
+    render as an error, not a claim to fact-check (confirmed live: without
+    this check, an auth-error message got fed through the verifier and shown
+    with a nonsensical "N/N sentences verified" badge)."""
+    return answer in ERROR_MESSAGES
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 # ResearchLens — Pipeline v2 — Project State
 **Single source of truth across all chat sessions.** Read this first in any new session — it should remove the need to re-explain context.
 
-Last updated: Session 1 — Post-Part-6 update: three summary lengths (guide requirement) added, plus an abstract-anchoring fix for a real retrieval-miss bug this surfaced. GitHub remote + actual cloud deploy still outstanding (intentionally).
+Last updated: Session 1 — Tech-stack audit (clean) + edge-case hardening pass: 4 real bugs found and fixed (corrupt PDF, text-less PDF, invalid API key, verification running on error messages). GitHub remote + actual cloud deploy still outstanding (intentionally) — deployment prep in progress.
 
 ---
 
@@ -188,6 +188,57 @@ in a future session.
   given; existing string-question call sites (chat, Part 4/5 checkpoints)
   are unaffected, re-verified by rerunning `generate.py` and `retrieve.py`
   directly after the change.
+- **Tech-stack audit against `PROPOSED_WORKFLOW.md`: clean, no violations.**
+  Cross-checked every stage's actual import/model name against the doc:
+  `PyPDFLoader`+`RecursiveCharacterTextSplitter` (Part 1), `all-MiniLM-L6-v2`
+  (Part 2, `embed.py` AND `retrieve.py`'s `HuggingFaceEmbeddings` both use
+  it), `FAISS.from_documents()`+`.as_retriever()` (Part 3), LCEL retrieval
+  chain (Part 4), `llama-3.1-8b-instant` via `ChatGroq` (Part 5),
+  `cross-encoder/nli-deberta-v3-base` via `CrossEncoder` (Part 6), Streamlit
+  with upload/summary/chat/badges (Part 7 — all match exactly). Grepped the
+  whole codebase for every old-stack term (SciBERT, K-Means, pdfplumber,
+  Gemini, sklearn, rouge, nltk, Ollama, SPECTER) — zero hits outside
+  explanatory comments. `app.py`'s custom `anchored_summary_docs()` and
+  `verify_answer()`/sentence-splitting are orchestration/glue around the
+  named tools (not a competing hand-rolled system replacing one), so they
+  don't trip the approval checklist's "no unnamed tools carrying core logic."
+- **Found and fixed 4 real bugs via edge-case testing (all confirmed live in
+  a browser, not just code review):**
+  1. **Corrupt/non-PDF upload crashed with a raw traceback** (local file
+     paths exposed in the UI) — `pypdf.errors.PdfStreamError`, unhandled.
+     Fixed: `build_vectorstore_for_file()` now catches any parse failure and
+     raises a new `UnusablePDFError` with a friendly message; the call site
+     shows it via `st.error()` and stops instead of crashing.
+  2. **Text-less PDF (e.g. scanned/image-only) crashed with `IndexError`** —
+     `load_and_chunk()` returns `0` chunks for such a file, and `chunks[0]`
+     (the abstract-anchor access) blew up on the empty list, one line before
+     `FAISS.from_documents([])` would have anyway. Fixed: explicit empty-chunks
+     check inside `build_vectorstore_for_file()`, same `UnusablePDFError` path.
+  3. **Invalid/expired Groq API key crashed with a raw traceback** —
+     `safe_invoke()` only caught `RateLimitError`, not
+     `groq.AuthenticationError` (confirmed via the SDK's actual exception
+     hierarchy: both inherit from `groq.GroqError`). Fixed: `safe_invoke()`
+     now also catches `AuthenticationError` (specific message pointing at
+     the key) and the `GroqError` base class generically (network/5xx/etc.,
+     generic "couldn't reach Groq" message) as a catch-all beneath the two
+     specific cases.
+  4. **Verification badges ran on error messages, not just real answers** —
+     once bug #3 was fixed, the friendly auth-error string got fed straight
+     into `verify_answer()` and displayed with a nonsensical "N/N sentences
+     verified" badge, since nothing distinguished "real generated answer"
+     from "safe_invoke's own fallback string." Fixed: `generate.py` exports
+     `is_error_message()`; `app.py`'s `answer_with_verification()` and
+     `generate_summary()` check it and skip verification, tagging the result
+     `is_error: True` so `render_verified_answer()` shows `st.error()`
+     instead of a markdown+badge block.
+  Also, while testing #3: the sidebar's "Groq connected" badge turned out to
+  be misleading — it only checks that *a* key string is present, never that
+  it actually works (a live validation call wasn't worth the cost just for
+  a badge). Reworded to "Groq key configured" to stop overclaiming.
+  Non-bugs also checked and confirmed fine: FAISS/LangChain gracefully
+  returns fewer than `k` results when a paper has fewer chunks than
+  requested (no crash), and removing an uploaded file via the sidebar's "×"
+  cleanly returns to the welcome screen.
 - **Deploying to Streamlit Community Cloud requires a GitHub remote.** This
   repo is currently local-only (`git init`, no remote configured).
   Intentionally still not done — creating a public GitHub repo and actually
@@ -393,11 +444,23 @@ Add a new entry at the top each session: what was done, what's next.
   Part 6 "Did" content sitting under it from an earlier edit) — no content
   lost, just relabeled correctly.
 
+- **Tech-stack audit: clean, no violations.** Verified every stage's
+  actual model/import matches `PROPOSED_WORKFLOW.md` exactly, and grepped
+  for every old-stack term — zero hits. Full detail in Decision Log.
+- **Edge-case hardening pass: found and fixed 4 real bugs**, all confirmed
+  live in a browser before and after the fix (corrupt PDF, text-less PDF,
+  invalid API key, and verification badges running on error-message text
+  instead of real answers). Also reworded the sidebar's overclaiming "Groq
+  connected" badge to "Groq key configured." Full detail in Decision Log.
+  Re-ran the entire existing test suite (upload/summary/chat flow, all 3
+  summary lengths, file removal) after the fixes — all still pass.
+
 **Next:**
-- Core pipeline + guide-required summary lengths are done. Remaining, not
-  yet started: creating a GitHub remote, pushing, and connecting Streamlit
-  Community Cloud (see Decision Log — intentionally deferred until now that
-  there's a complete app to deploy). Also optional/nice-to-have, not
-  required: a report/deliverables pass per `PROPOSED_WORKFLOW.md`'s original
-  build order, and clearing the two lingering LangChain deprecation warnings
-  (`langchain-community`, `HuggingFaceEmbeddings`) noted in Parts 1 and 3.
+- Core pipeline + guide-required summary lengths + edge-case hardening are
+  done. Remaining, not yet started: creating a GitHub remote, pushing, and
+  connecting Streamlit Community Cloud (see Decision Log — intentionally
+  deferred until now that there's a complete, hardened app to deploy). Also
+  optional/nice-to-have, not required: a report/deliverables pass per
+  `PROPOSED_WORKFLOW.md`'s original build order, and clearing the two
+  lingering LangChain deprecation warnings (`langchain-community`,
+  `HuggingFaceEmbeddings`) noted in Parts 1 and 3.

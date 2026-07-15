@@ -7,7 +7,7 @@ import streamlit as st
 from langchain_core.output_parsers import StrOutputParser
 from langchain_groq import ChatGroq
 
-from generate import MODEL_NAME, PROMPT, format_docs, safe_invoke, build_rag_chain
+from generate import MODEL_NAME, PROMPT, format_docs, is_error_message, safe_invoke, build_rag_chain
 from ingest import load_and_chunk
 from retrieve import build_vectorstore
 from verify import split_sentences, verify_sentence
@@ -156,6 +156,13 @@ def badge(text: str, kind: str) -> str:
     return f"<span class='rl-badge {kind}'>{icon} {text}</span>"
 
 
+class UnusablePDFError(Exception):
+    """Raised for any uploaded file build_vectorstore_for_file can't turn
+    into chunks — bad PDF structure or no extractable text. Caught at the
+    call site and shown as a friendly st.error() instead of the raw
+    traceback (with local file paths) that surfaced here during testing."""
+
+
 @st.cache_resource(show_spinner=False)
 def build_vectorstore_for_file(file_bytes: bytes, _filename: str):
     """Cached so re-running the app doesn't re-embed the same PDF. Keyed on
@@ -167,8 +174,19 @@ def build_vectorstore_for_file(file_bytes: bytes, _filename: str):
         tmp_path = tmp.name
     try:
         chunks = load_and_chunk(tmp_path)
+    except Exception as e:
+        raise UnusablePDFError(
+            "Couldn't read this file as a PDF — it may be corrupted, "
+            "password-protected, or not actually a PDF."
+        ) from e
     finally:
         os.remove(tmp_path)
+
+    if not chunks:
+        raise UnusablePDFError(
+            "No extractable text found in this PDF. It might be a "
+            "scanned/image-only document — try a text-based PDF instead."
+        )
     return build_vectorstore(chunks), chunks[0], len(chunks)
 
 
@@ -189,8 +207,10 @@ def verify_answer(answer: str, source_docs) -> list[dict]:
 
 def answer_with_verification(chain, retriever, question: str) -> dict:
     answer = safe_invoke(chain, question)
+    if is_error_message(answer):
+        return {"answer": answer, "verifications": [], "is_error": True}
     source_docs = retriever.invoke(question)
-    return {"answer": answer, "verifications": verify_answer(answer, source_docs)}
+    return {"answer": answer, "verifications": verify_answer(answer, source_docs), "is_error": False}
 
 
 def anchored_summary_docs(vectorstore, first_chunk, prompt_text: str, k: int) -> list:
@@ -215,10 +235,15 @@ def generate_summary(vectorstore, first_chunk, prompt_text: str, k: int, groq_ap
     answer = safe_invoke(
         chain, {"context": format_docs(source_docs), "question": prompt_text}
     )
-    return {"answer": answer, "verifications": verify_answer(answer, source_docs)}
+    if is_error_message(answer):
+        return {"answer": answer, "verifications": [], "is_error": True}
+    return {"answer": answer, "verifications": verify_answer(answer, source_docs), "is_error": False}
 
 
-def render_verified_answer(answer: str, verifications: list[dict]):
+def render_verified_answer(answer: str, verifications: list[dict], is_error: bool = False):
+    if is_error:
+        st.error(answer)
+        return
     st.markdown(answer)
     if not verifications:
         return
@@ -264,7 +289,7 @@ with st.sidebar:
 
     api_key = get_api_key()
     if api_key:
-        st.markdown(badge("Groq connected", "verified"), unsafe_allow_html=True)
+        st.markdown(badge("Groq key configured", "verified"), unsafe_allow_html=True)
     else:
         st.markdown(badge("Offline mode — no Groq key", "flagged"), unsafe_allow_html=True)
         with st.expander("Set up a Groq API key"):
@@ -308,9 +333,13 @@ if st.session_state.get("file_id") != file_id:
     st.session_state.summaries = {}
 
 with st.spinner("Chunking, embedding, and indexing the paper..."):
-    vectorstore, first_chunk, chunk_count = build_vectorstore_for_file(
-        uploaded_file.getvalue(), uploaded_file.name
-    )
+    try:
+        vectorstore, first_chunk, chunk_count = build_vectorstore_for_file(
+            uploaded_file.getvalue(), uploaded_file.name
+        )
+    except UnusablePDFError as e:
+        st.error(f"⚠️ {e}")
+        st.stop()
 
 retriever = vectorstore.as_retriever(search_kwargs={"k": 3})  # used for chat Q&A
 chain = build_rag_chain(retriever, groq_api_key=api_key) if api_key else None
@@ -335,7 +364,7 @@ if length_choice not in st.session_state.summaries:
 
 summary = st.session_state.summaries[length_choice]
 if summary:
-    render_verified_answer(summary["answer"], summary["verifications"])
+    render_verified_answer(summary["answer"], summary["verifications"], summary["is_error"])
 else:
     # Offline mode still anchors on the abstract chunk, same as the live path.
     docs = anchored_summary_docs(vectorstore, first_chunk, length_spec["prompt"], length_spec["k"])
@@ -347,7 +376,9 @@ st.markdown("#### Chat")
 for message in st.session_state.messages:
     with st.chat_message(message["role"]):
         if message["role"] == "assistant" and "verifications" in message:
-            render_verified_answer(message["content"], message["verifications"])
+            render_verified_answer(
+                message["content"], message["verifications"], message.get("is_error", False)
+            )
         else:
             st.markdown(message["content"])
 
@@ -361,12 +392,13 @@ if question:
         if chain:
             with st.spinner("Thinking..."):
                 result = answer_with_verification(chain, retriever, question)
-            render_verified_answer(result["answer"], result["verifications"])
+            render_verified_answer(result["answer"], result["verifications"], result["is_error"])
             st.session_state.messages.append(
                 {
                     "role": "assistant",
                     "content": result["answer"],
                     "verifications": result["verifications"],
+                    "is_error": result["is_error"],
                 }
             )
         else:

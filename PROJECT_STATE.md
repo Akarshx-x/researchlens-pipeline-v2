@@ -1,7 +1,7 @@
 # ResearchLens — Pipeline v2 — Project State
 **Single source of truth across all chat sessions.** Read this first in any new session — it should remove the need to re-explain context.
 
-Last updated: Session 1 — Part 3 (vector store & retrieval) complete.
+Last updated: Session 1 — Part 4 (generation) complete.
 
 ---
 
@@ -79,7 +79,7 @@ in a future session.
 | 1 | Ingestion & chunking — LangChain loader + splitter | ✅ Complete | 51 chunked `Document` objects from `paper.pdf` |
 | 2 | Embeddings — `all-MiniLM-L6-v2` | ✅ Complete | `(51, 384)` array, verified via cosine similarity |
 | 3 | Vector store & retrieval — FAISS + LangChain retriever | ✅ Complete | Verified relevant top-k retrieval on a test query |
-| 4 | Generation — Llama 3 via Groq, LangChain RAG chain | ⬜ Not started | CLI script: question → grounded answer |
+| 4 | Generation — Llama 3 via Groq, LangChain RAG chain | ✅ Complete | CLI script: question → grounded answer |
 | 5 | Verification — DeBERTa NLI | ⬜ Not started | Per-sentence entailment check vs. source chunk |
 | 6 | Streamlit UI — upload, summary, chat, verification badges | ⬜ Not started | Full app, all prior parts wired together |
 
@@ -98,7 +98,7 @@ in a future session.
 ├── ingest.py              ← Part 1 — done: load_and_chunk(), CHUNK_SIZE=1000/OVERLAP=200
 ├── embed.py               ← Part 2 — done: embed_chunks(), cosine_similarity()
 ├── retrieve.py            ← Part 3 — done: build_retriever() (FAISS + LangChain)
-├── generate.py            ← Part 4 — empty stub
+├── generate.py            ← Part 4 — done: build_rag_chain() (ChatGroq, LCEL)
 ├── verify.py              ← Part 5 — empty stub
 ├── app.py                 ← Part 6 — empty stub
 ├── data/paper.pdf         ← test PDF, copied from the old project
@@ -177,9 +177,22 @@ Add a new entry at the top each session: what was done, what's next.
   "flag, don't chase" treatment as the Part 1 `langchain-community` warning.
   Worth a cleanup pass later if these accumulate.
 
+- Got a free Groq API key (console.groq.com/keys) and stored it in `.env`
+  (gitignored, confirmed not tracked).
+- **Part 4 complete:** `generate.py` has `build_rag_chain(retriever)` — an
+  LCEL chain (`{context, question} | PROMPT | ChatGroq | StrOutputParser`)
+  where `context` comes from piping the Part 3 retriever through a
+  `format_docs()` joiner. Queried the live Groq API for available model IDs
+  rather than guessing — found `llama-3.1-8b-instant` and
+  `llama-3.3-70b-versatile`; using the 8B-instant one (matches the brief's
+  "Llama 3" and the original plan's 8B sizing). Checkpoint: asked "What is
+  the total system latency of the pipeline, and what dominates it?" — got
+  back an accurate, grounded answer (~62 ms, dominated by data
+  transfer/software processing, not the FPGA core) matching the source PDF.
+
 **Next:**
-- Start Part 4: generation (`generate.py`) — Llama 3 via Groq (`ChatGroq`),
-  wired into a LangChain RAG chain using the Part 3 retriever. Requires a
-  Groq API key in `.env` (see `.env.example`) before it can run. Checkpoint:
-  CLI script, ask a question, get a generated answer grounded in retrieved
-  chunks.
+- Start Part 5: verification (`verify.py`) — DeBERTa NLI entailment check.
+  For each generated sentence from Part 4, run NLI with the retrieved source
+  chunk as premise and the sentence as hypothesis (entailment → verified,
+  contradiction/neutral → flagged). Checkpoint: test on a deliberately wrong
+  sentence to confirm it actually gets flagged, not just rubber-stamped.

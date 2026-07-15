@@ -296,6 +296,7 @@ in a future session.
 ~/Desktop/ML/Claude/papersummarizer/
 ├── PROPOSED_WORKFLOW.md   ← architecture doc (Groq/MiniLM swaps applied)
 ├── PROJECT_STATE.md       ← this file
+├── PROJECT_EXPLAINED.txt  ← guide Q&A prep: plain-language walkthrough + anticipated questions
 ├── README.md              ← setup instructions + layout
 ├── requirements.txt       ← pinned, installed & import-verified in venv/
 ├── .gitignore             ← venv/, __pycache__/, .env, secrets.toml
@@ -489,6 +490,14 @@ Add a new entry at the top each session: what was done, what's next.
   checks run. Asked whether to create the GitHub repo and push now; user
   chose to hold off ("get ready, don't push yet"). Exact command to run
   when ready is documented in the Decision Log entry above.
+- **Wrote `PROJECT_EXPLAINED.txt`** — a plain-language guide-Q&A prep doc
+  covering the full pipeline stage by stage, why each tool was chosen, how
+  a single request flows end to end, the summary-length/abstract-anchoring
+  fix story, the verification system's honest limitations (all 3, from
+  Decision Log), the edge-case hardening done, deployment status, and an
+  anticipated-questions section with prepared answers. Everything in it is
+  drawn from facts already established and verified in this session — no
+  new/unverified claims.
 
 **Next:**
 - Code is fully built, hardened, and deployment-ready. The only remaining

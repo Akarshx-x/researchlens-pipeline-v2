@@ -1,7 +1,7 @@
 # ResearchLens — Pipeline v2 — Project State
 **Single source of truth across all chat sessions.** Read this first in any new session — it should remove the need to re-explain context.
 
-Last updated: Session 1 — Part 1 (ingestion & chunking) complete.
+Last updated: Session 1 — Part 2 (embeddings) complete.
 
 ---
 
@@ -77,7 +77,7 @@ in a future session.
 |---|------|--------|--------|
 | 0 | Scaffolding — venv, git init, folder layout, `requirements.txt` | ✅ Complete | Working environment, all imports verified |
 | 1 | Ingestion & chunking — LangChain loader + splitter | ✅ Complete | 51 chunked `Document` objects from `paper.pdf` |
-| 2 | Embeddings — `all-MiniLM-L6-v2` | ⬜ Not started | Dense vectors per chunk |
+| 2 | Embeddings — `all-MiniLM-L6-v2` | ✅ Complete | `(51, 384)` array, verified via cosine similarity |
 | 3 | Vector store & retrieval — FAISS + LangChain retriever | ⬜ Not started | Verified relevant top-k retrieval on a test query |
 | 4 | Generation — Llama 3 via Groq, LangChain RAG chain | ⬜ Not started | CLI script: question → grounded answer |
 | 5 | Verification — DeBERTa NLI | ⬜ Not started | Per-sentence entailment check vs. source chunk |
@@ -96,7 +96,7 @@ in a future session.
 ├── .gitignore             ← venv/, __pycache__/, .env, secrets.toml
 ├── .env.example           ← GROQ_API_KEY placeholder (needed from Part 4)
 ├── ingest.py              ← Part 1 — done: load_and_chunk(), CHUNK_SIZE=1000/OVERLAP=200
-├── embed.py               ← Part 2 — empty stub
+├── embed.py               ← Part 2 — done: embed_chunks(), cosine_similarity()
 ├── retrieve.py            ← Part 3 — empty stub
 ├── generate.py            ← Part 4 — empty stub
 ├── verify.py              ← Part 5 — empty stub
@@ -153,8 +153,17 @@ Add a new entry at the top each session: what was done, what's next.
   The `langchain-community` deprecation warning from Session 1 still prints
   but doesn't affect functionality; left as-is.
 
+- **Part 2 complete:** `embed.py` has `embed_chunks()` (loads
+  `all-MiniLM-L6-v2` via sentence-transformers, encodes chunk text to a
+  `(N, 384)` numpy array) and a `cosine_similarity()` helper. Checkpoint:
+  ran against the 51 chunks from Part 1 — two adjacent/overlapping chunks
+  scored 0.6267 cosine similarity vs. 0.2952 for two far-apart chunks,
+  confirming the embeddings track semantic/positional relatedness as
+  expected. Model weights (~80MB) auto-download from Hugging Face on first
+  run and cache locally after.
+
 **Next:**
-- Start Part 2: embeddings (`embed.py`) — `all-MiniLM-L6-v2` via
-  sentence-transformers over the 51 chunks from Part 1, checkpoint by
-  printing vector shape and comparing cosine similarity of a related vs.
-  unrelated chunk pair.
+- Start Part 3: vector store & retrieval (`retrieve.py`) — FAISS index over
+  the Part 2 embeddings, wrapped as a LangChain retriever, checkpoint by
+  running a hand-written query against the paper and confirming the top-k
+  retrieved chunks are actually relevant.

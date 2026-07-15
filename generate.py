@@ -57,8 +57,14 @@ RATE_LIMIT_MESSAGE = (
 )
 
 
-def safe_invoke(chain, question: str) -> str:
+def safe_invoke(chain, chain_input) -> str:
     """Run the chain, turning a Groq 429 into a friendly message instead of a crash.
+
+    chain_input is whatever the chain's first step expects — a bare question
+    string for build_rag_chain()'s retriever-driven chains, or a
+    {"context": ..., "question": ...} dict for a hand-assembled context (see
+    app.py's summary generation, which forces the paper's first chunk into
+    context alongside whatever the retriever finds).
 
     Deployment note: once this app is live, the Groq API key's rate limit
     (6,000 tokens/min on the free tier, confirmed live 15 Jul 2026) is shared
@@ -66,7 +72,7 @@ def safe_invoke(chain, question: str) -> str:
     more likely under real traffic than during solo local testing.
     """
     try:
-        return chain.invoke(question)
+        return chain.invoke(chain_input)
     except RateLimitError:
         return RATE_LIMIT_MESSAGE
 

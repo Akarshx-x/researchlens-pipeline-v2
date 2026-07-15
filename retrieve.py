@@ -15,10 +15,19 @@ def get_embedding_function() -> HuggingFaceEmbeddings:
     return _embedding_function
 
 
+def build_vectorstore(chunks) -> FAISS:
+    """List of LangChain Documents -> a FAISS vectorstore.
+
+    Split out from build_retriever() so callers that need several retrievers
+    with different k (e.g. app.py's short/long/one-page summary lengths) can
+    reuse one embedded index instead of re-embedding the same chunks per k.
+    """
+    return FAISS.from_documents(chunks, get_embedding_function())
+
+
 def build_retriever(chunks, k: int = 3):
     """List of LangChain Documents -> a LangChain retriever backed by FAISS."""
-    vectorstore = FAISS.from_documents(chunks, get_embedding_function())
-    return vectorstore.as_retriever(search_kwargs={"k": k})
+    return build_vectorstore(chunks).as_retriever(search_kwargs={"k": k})
 
 
 if __name__ == "__main__":

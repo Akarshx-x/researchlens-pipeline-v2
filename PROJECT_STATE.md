@@ -1,7 +1,7 @@
 # ResearchLens — Pipeline v2 — Project State
 **Single source of truth across all chat sessions.** Read this first in any new session — it should remove the need to re-explain context.
 
-Last updated: Session 1 — Part 6 (Streamlit UI) complete. All 6 parts built; core pipeline done. GitHub remote + actual cloud deploy still outstanding (intentionally).
+Last updated: Session 1 — Post-Part-6 update: three summary lengths (guide requirement) added, plus an abstract-anchoring fix for a real retrieval-miss bug this surfaced. GitHub remote + actual cloud deploy still outstanding (intentionally).
 
 ---
 
@@ -154,6 +154,40 @@ in a future session.
   uncertain, not falsely confident) worth keeping and mentioning in the
   project report, not silently patching around. A real fix would need
   table-aware chunking in Part 1, out of scope for now.
+- **Summary needs 3 selectable lengths (Short/Long/One Page) — guide
+  requirement, added post-Part-6.** `SUMMARY_LENGTHS` in `app.py` maps each
+  length to a prompt and a retrieval `k` (3/6/10). A `st.radio` picker drives
+  which one renders; each length's result is cached independently in
+  `st.session_state.summaries` so flipping between already-generated lengths
+  is instant (confirmed live: ~24ms, no re-call to Groq) instead of
+  re-generating every time.
+- **Plain top-k retrieval is unreliable for a "summarize the whole document"
+  prompt, and this is a different failure mode than anything found in Parts
+  1-5.** Discovered while testing the length feature: with `k=3`, the
+  generated summary was "I don't know... appears to be a list of references
+  and a brief biography of Diego Hernández" — retrieval pulled the *wrong*
+  chunks entirely, not just diluted ones. Cause: unlike a real question
+  ("what is the latency?"), a generic summarization instruction's embedding
+  doesn't reliably land near the paper's actual content, so nearest-neighbor
+  search over k=3 has real odds of missing it completely. `k=6`/`k=10`
+  (Long/One Page) happened to avoid it by sheer volume — that's luck, not a
+  fix, and not something to rely on. **Fix:** `anchored_summary_docs()` in
+  `app.py` always force-includes `chunks[0]` (title+abstract — reliably the
+  first chunk of virtually any academic paper's first page) in addition to
+  whatever the retriever finds, for every length. Confirmed live: Short's
+  "I don't know" became an accurate 3-sentence summary naming the paper's
+  actual contribution (RSO detection, event-based camera, FPGA
+  acceleration) once anchored. Applies to both the live (Groq) and offline
+  (no-API-key) summary paths — both go through the same
+  `anchored_summary_docs()` helper.
+- **`generate.py`'s `safe_invoke()` widened from `(chain, question: str)` to
+  `(chain, chain_input)`** to support `generate_summary()`'s hand-assembled
+  `{"context": ..., "question": ...}` dict input (needed because anchoring
+  bypasses the retriever step inside `build_rag_chain()`'s LCEL pipeline).
+  Non-breaking — `chain.invoke()` already just forwarded whatever it was
+  given; existing string-question call sites (chat, Part 4/5 checkpoints)
+  are unaffected, re-verified by rerunning `generate.py` and `retrieve.py`
+  directly after the change.
 - **Deploying to Streamlit Community Cloud requires a GitHub remote.** This
   repo is currently local-only (`git init`, no remote configured).
   Intentionally still not done — creating a public GitHub repo and actually
@@ -193,7 +227,8 @@ in a future session.
 ├── retrieve.py            ← Part 3 — done: build_retriever() (FAISS + LangChain)
 ├── generate.py            ← Part 4 — done: build_rag_chain() (ChatGroq, LCEL) + safe_invoke() (429 handling)
 ├── verify.py              ← Part 5 — done: verify_sentence() (sentence-decomposed NLI)
-├── app.py                 ← Part 6 — done: upload, auto-summary, chat, verification badges
+├── app.py                 ← Part 6 — done: upload, 3-length summary (abstract-anchored), chat, verification badges
+├── .vscode/settings.json  ← points Cursor/VS Code's Python interpreter at ./venv/bin/python
 ├── data/paper.pdf         ← test PDF, copied from the old project
 ├── .streamlit/
 │   └── secrets.toml.example  ← template for GROQ_API_KEY; real secrets.toml is gitignored
@@ -317,7 +352,6 @@ Add a new entry at the top each session: what was done, what's next.
   matching source sentences, and a deliberately false sentence ("exceeding
   500 ms") was correctly flagged as contradiction (98.6%).
 
-**Next:**
 - **Part 6 complete:** `app.py` — sidebar (PDF upload, `st.secrets`/`.env`
   Groq key detection with setup instructions when missing, pipeline-status
   badges), a landing/welcome card shown before any upload, an
@@ -340,11 +374,30 @@ Add a new entry at the top each session: what was done, what's next.
 - `requirements.txt` unchanged — Part 6 needed no new dependencies beyond
   what Part 0 already installed.
 
+- Added `.vscode/settings.json` (`python.defaultInterpreterPath` →
+  `./venv/bin/python`) so Cursor/VS Code auto-select the project venv
+  instead of system Python — user switched to running the app via Cursor.
+- **Guide requirement surfaced: summary needs 3 selectable lengths** (Short/
+  Long/One Page), not just one fixed-length auto-summary. Implemented via
+  `SUMMARY_LENGTHS` + a `st.radio` picker in `app.py`, each length cached
+  independently per file so re-selecting an already-generated length is
+  instant. While testing this, found and fixed a real retrieval-miss bug
+  (Short's `k=3` could return "I don't know" because a generic summarization
+  instruction doesn't reliably retrieve the paper's own content) via
+  `anchored_summary_docs()`, which force-includes the paper's first chunk
+  (title+abstract) regardless of what retrieval finds. Full detail in
+  Decision Log. Re-verified all 6 parts' existing checkpoints still pass
+  after the `retrieve.py` (`build_vectorstore()` split out) and `generate.py`
+  (`safe_invoke()` signature widened) changes this required.
+- Fixed a stale mislabeled section in this file (a "**Next:**" header had
+  Part 6 "Did" content sitting under it from an earlier edit) — no content
+  lost, just relabeled correctly.
+
 **Next:**
-- Core 6-part pipeline is done. Remaining, not yet started: creating a
-  GitHub remote, pushing, and connecting Streamlit Community Cloud (see
-  Decision Log — intentionally deferred until now that there's a complete
-  app to deploy). Also optional/nice-to-have, not required: a report/
-  deliverables pass per `PROPOSED_WORKFLOW.md`'s original build order, and
-  clearing the two lingering LangChain deprecation warnings
+- Core pipeline + guide-required summary lengths are done. Remaining, not
+  yet started: creating a GitHub remote, pushing, and connecting Streamlit
+  Community Cloud (see Decision Log — intentionally deferred until now that
+  there's a complete app to deploy). Also optional/nice-to-have, not
+  required: a report/deliverables pass per `PROPOSED_WORKFLOW.md`'s original
+  build order, and clearing the two lingering LangChain deprecation warnings
   (`langchain-community`, `HuggingFaceEmbeddings`) noted in Parts 1 and 3.

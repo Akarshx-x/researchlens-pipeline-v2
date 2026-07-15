@@ -4,15 +4,49 @@ import tempfile
 
 import streamlit as st
 
-from generate import build_rag_chain, safe_invoke
+from langchain_core.output_parsers import StrOutputParser
+from langchain_groq import ChatGroq
+
+from generate import MODEL_NAME, PROMPT, format_docs, safe_invoke, build_rag_chain
 from ingest import load_and_chunk
-from retrieve import build_retriever
+from retrieve import build_vectorstore
 from verify import split_sentences, verify_sentence
 
-SUMMARY_PROMPT = (
-    "Provide a concise summary of this paper covering its key contributions, "
-    "methodology, and results."
-)
+# Per the guide's requirement: three summary lengths, each pulling more
+# retrieved chunks as the target length grows — a one-page summary needs
+# more source material than a 2-3 sentence one. Even so, k alone isn't
+# reliable for a "summarize the whole paper" instruction (not a real
+# question): its embedding doesn't consistently land near the paper's own
+# content, so plain top-k retrieval can miss it entirely (confirmed live —
+# Short's k=3 pulled reference-list/author-bio chunks and produced "I don't
+# know"). Every academic paper puts its title+abstract in the very first
+# chunk, so generate_summary() below always anchors context on chunks[0] in
+# addition to whatever the retriever finds, regardless of length/k.
+SUMMARY_LENGTHS = {
+    "Short": {
+        "k": 3,
+        "prompt": (
+            "Provide a short summary of this paper in 2-3 sentences, covering only "
+            "its single most important contribution and result. Be concise."
+        ),
+    },
+    "Long": {
+        "k": 6,
+        "prompt": (
+            "Provide a detailed summary of this paper in several paragraphs, "
+            "covering its key contributions, methodology, and results."
+        ),
+    },
+    "One Page": {
+        "k": 10,
+        "prompt": (
+            "Provide a comprehensive, approximately one-page summary of this paper. "
+            "Structure it with headers: Overview, Methodology, Results, and "
+            "Conclusion, covering the key contributions, technical approach, "
+            "experimental setup, and findings in detail."
+        ),
+    },
+}
 
 WELCOME_STEPS = [
     "Upload a research paper (PDF) in the sidebar.",
@@ -123,9 +157,11 @@ def badge(text: str, kind: str) -> str:
 
 
 @st.cache_resource(show_spinner=False)
-def build_retriever_for_file(file_bytes: bytes, _filename: str):
+def build_vectorstore_for_file(file_bytes: bytes, _filename: str):
     """Cached so re-running the app doesn't re-embed the same PDF. Keyed on
-    the file's own bytes (and filename, to avoid same-size collisions)."""
+    the file's own bytes (and filename, to avoid same-size collisions).
+    Returns the vectorstore itself (not a fixed-k retriever) so callers can
+    derive retrievers with different k — e.g. one per summary length."""
     with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as tmp:
         tmp.write(file_bytes)
         tmp_path = tmp.name
@@ -133,14 +169,11 @@ def build_retriever_for_file(file_bytes: bytes, _filename: str):
         chunks = load_and_chunk(tmp_path)
     finally:
         os.remove(tmp_path)
-    return build_retriever(chunks), len(chunks)
+    return build_vectorstore(chunks), chunks[0], len(chunks)
 
 
-def answer_with_verification(chain, retriever, question: str) -> dict:
-    answer = safe_invoke(chain, question)
-    source_docs = retriever.invoke(question)
+def verify_answer(answer: str, source_docs) -> list[dict]:
     source_text = "\n".join(doc.page_content for doc in source_docs)
-
     verifications = []
     for sentence in split_sentences(answer):
         result = verify_sentence(sentence, source_text)
@@ -151,7 +184,38 @@ def answer_with_verification(chain, retriever, question: str) -> dict:
                 "matched_premise": result["matched_premise"],
             }
         )
-    return {"answer": answer, "verifications": verifications}
+    return verifications
+
+
+def answer_with_verification(chain, retriever, question: str) -> dict:
+    answer = safe_invoke(chain, question)
+    source_docs = retriever.invoke(question)
+    return {"answer": answer, "verifications": verify_answer(answer, source_docs)}
+
+
+def anchored_summary_docs(vectorstore, first_chunk, prompt_text: str, k: int) -> list:
+    """Retrieved chunks for prompt_text, always including the paper's first
+    chunk (title+abstract, for virtually any academic paper) even if plain
+    retrieval wouldn't surface it — see the module comment on SUMMARY_LENGTHS
+    for why relying on retrieval alone isn't reliable for a summary prompt."""
+    retriever = vectorstore.as_retriever(search_kwargs={"k": k})
+    retrieved_docs = retriever.invoke(prompt_text)
+    return [first_chunk] + [
+        d for d in retrieved_docs if d.page_content != first_chunk.page_content
+    ]
+
+
+def generate_summary(vectorstore, first_chunk, prompt_text: str, k: int, groq_api_key: str) -> dict:
+    """Like answer_with_verification, but for whole-document summarization
+    using anchored_summary_docs() instead of trusting retrieval alone."""
+    source_docs = anchored_summary_docs(vectorstore, first_chunk, prompt_text, k)
+
+    llm = ChatGroq(model=MODEL_NAME, temperature=0, groq_api_key=groq_api_key)
+    chain = PROMPT | llm | StrOutputParser()
+    answer = safe_invoke(
+        chain, {"context": format_docs(source_docs), "question": prompt_text}
+    )
+    return {"answer": answer, "verifications": verify_answer(answer, source_docs)}
 
 
 def render_verified_answer(answer: str, verifications: list[dict]):
@@ -177,8 +241,7 @@ def render_verified_answer(answer: str, verifications: list[dict]):
             )
 
 
-def render_offline_answer(question: str, retriever):
-    source_docs = retriever.invoke(question)
+def render_offline_answer(source_docs):
     st.info(
         "No `GROQ_API_KEY` configured — showing the most relevant passages "
         "from the paper directly instead of a generated answer."
@@ -242,30 +305,41 @@ file_id = f"{uploaded_file.name}:{uploaded_file.size}"
 if st.session_state.get("file_id") != file_id:
     st.session_state.file_id = file_id
     st.session_state.messages = []
+    st.session_state.summaries = {}
 
 with st.spinner("Chunking, embedding, and indexing the paper..."):
-    retriever, chunk_count = build_retriever_for_file(uploaded_file.getvalue(), uploaded_file.name)
+    vectorstore, first_chunk, chunk_count = build_vectorstore_for_file(
+        uploaded_file.getvalue(), uploaded_file.name
+    )
 
+retriever = vectorstore.as_retriever(search_kwargs={"k": 3})  # used for chat Q&A
 chain = build_rag_chain(retriever, groq_api_key=api_key) if api_key else None
 
 st.markdown(f"### 📄 {uploaded_file.name}")
 st.caption(f"{chunk_count} chunks indexed")
 
 st.markdown("#### Summary")
-if "summary" not in st.session_state or st.session_state.get("summary_file_id") != file_id:
-    with st.spinner("Generating summary..."):
-        if chain:
-            st.session_state.summary = answer_with_verification(chain, retriever, SUMMARY_PROMPT)
-        else:
-            st.session_state.summary = None
-    st.session_state.summary_file_id = file_id
+length_choice = st.radio(
+    "Summary length", list(SUMMARY_LENGTHS.keys()), horizontal=True, label_visibility="collapsed"
+)
+length_spec = SUMMARY_LENGTHS[length_choice]
 
-if st.session_state.summary:
-    render_verified_answer(
-        st.session_state.summary["answer"], st.session_state.summary["verifications"]
-    )
+if length_choice not in st.session_state.summaries:
+    with st.spinner(f"Generating {length_choice.lower()} summary..."):
+        if api_key:
+            st.session_state.summaries[length_choice] = generate_summary(
+                vectorstore, first_chunk, length_spec["prompt"], length_spec["k"], api_key
+            )
+        else:
+            st.session_state.summaries[length_choice] = None
+
+summary = st.session_state.summaries[length_choice]
+if summary:
+    render_verified_answer(summary["answer"], summary["verifications"])
 else:
-    render_offline_answer(SUMMARY_PROMPT, retriever)
+    # Offline mode still anchors on the abstract chunk, same as the live path.
+    docs = anchored_summary_docs(vectorstore, first_chunk, length_spec["prompt"], length_spec["k"])
+    render_offline_answer(docs)
 
 st.divider()
 st.markdown("#### Chat")
@@ -296,7 +370,7 @@ if question:
                 }
             )
         else:
-            render_offline_answer(question, retriever)
+            render_offline_answer(retriever.invoke(question))
             st.session_state.messages.append(
                 {"role": "assistant", "content": "(offline mode — see passages above)"}
             )

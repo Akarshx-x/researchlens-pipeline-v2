@@ -27,8 +27,37 @@ Answer:"""
 )
 
 
+POLISH_PROMPT = ChatPromptTemplate.from_template(
+    """The sentences below were extracted automatically from a research paper
+by a BERT-based summarization model. Rewrite them into a single, fluent,
+well-organized summary. Do not introduce any facts, numbers, or claims that
+aren't already present in the extracted sentences below.
+
+{length_instruction}
+
+Extracted sentences:
+{draft}
+
+Polished summary:"""
+)
+
+
 def format_docs(docs) -> str:
     return "\n\n".join(doc.page_content for doc in docs)
+
+
+def build_polish_chain(groq_api_key: str | None = None):
+    """Draft extractive summary (from bert_summarizer.py) -> a runnable
+    chain that asks Llama to rewrite it fluently. This replaces the old
+    FAISS-retrieval-driven summary chain; build_rag_chain() below is
+    unchanged and still backs the chat Q&A panel, which still needs
+    retrieval to answer arbitrary follow-up questions."""
+    llm_kwargs = {"model": MODEL_NAME, "temperature": 0}
+    if groq_api_key:
+        llm_kwargs["groq_api_key"] = groq_api_key
+    llm = ChatGroq(**llm_kwargs)
+
+    return POLISH_PROMPT | llm | StrOutputParser()
 
 
 def build_rag_chain(retriever, groq_api_key: str | None = None):

@@ -5,7 +5,14 @@ import tempfile
 import streamlit as st
 
 from bert_summarizer import SummarizerNotTrainedError, summarize as bert_summarize
-from generate import build_polish_chain, is_error_message, safe_invoke, build_rag_chain
+from generate import (
+    build_focus_chain,
+    build_polish_chain,
+    build_rag_chain,
+    format_docs,
+    is_error_message,
+    safe_invoke,
+)
 from ingest import load_and_chunk
 from retrieve import build_vectorstore
 from verify import split_sentences, verify_sentence
@@ -39,6 +46,35 @@ SUMMARY_LENGTHS = {
         ),
     },
 }
+
+# Per the guide's requirement: a dropdown for which "view" of the paper to
+# show. "Summary" keeps the existing BERT-extraction -> Llama-polish path
+# (below); the other two skip BERT entirely and instead retrieve the
+# passages most relevant to a view-specific query, then ask Llama to answer
+# a fixed instruction grounded only in those passages (see
+# generate_focused_view / build_focus_chain).
+VIEW_OPTIONS = {
+    "Methodology": {
+        "query": (
+            "methodology approach method model algorithm technique "
+            "experimental setup implementation dataset"
+        ),
+        "instruction": (
+            "Describe the paper's methodology: the approach, models, "
+            "algorithms, or experimental setup it uses. Be specific and "
+            "technical, organized as short paragraphs or bullet points."
+        ),
+    },
+    "Title & Key Features": {
+        "query": "title abstract key contributions main features novelty",
+        "instruction": (
+            "State the paper's title if it appears in the context, then "
+            "list its key features, contributions, or novel aspects as "
+            "bullet points."
+        ),
+    },
+}
+VIEW_CHOICES = ["Summary"] + list(VIEW_OPTIONS.keys())
 
 EMPTY_DRAFT_MESSAGE = (
     "Couldn't extract any summary-worthy sentences from this PDF — it may be "
@@ -236,6 +272,19 @@ def generate_summary(chunks, max_sentences: int, length_instruction: str, groq_a
     return {"answer": answer, "verifications": verify_answer(answer, chunks), "is_error": False}
 
 
+def generate_focused_view(retriever, query: str, instruction: str, groq_api_key: str) -> dict:
+    """Methodology / Title & Key Features views: unlike generate_summary
+    (whole-document BERT extraction), these retrieve just the passages most
+    relevant to `query` via the same FAISS retriever chat uses, then ask
+    Llama to answer `instruction` grounded only in those passages."""
+    source_docs = retriever.invoke(query)
+    chain = build_focus_chain(groq_api_key)
+    answer = safe_invoke(chain, {"context": format_docs(source_docs), "instruction": instruction})
+    if is_error_message(answer):
+        return {"answer": answer, "verifications": [], "is_error": True}
+    return {"answer": answer, "verifications": verify_answer(answer, source_docs), "is_error": False}
+
+
 def render_verified_answer(answer: str, verifications: list[dict], is_error: bool = False):
     if is_error:
         st.error(answer)
@@ -338,6 +387,7 @@ if st.session_state.get("file_id") != file_id:
     st.session_state.file_id = file_id
     st.session_state.messages = []
     st.session_state.summaries = {}
+    st.session_state.views = {}
 
 with st.spinner("Chunking, embedding, and indexing the paper..."):
     try:
@@ -352,39 +402,61 @@ chain = build_rag_chain(retriever, groq_api_key=api_key) if api_key else None
 st.markdown(f"### 📄 {uploaded_file.name}")
 st.caption(f"{chunk_count} chunks indexed")
 
-st.markdown("#### Summary")
-length_choice = st.radio(
-    "Summary length", list(SUMMARY_LENGTHS.keys()), horizontal=True, label_visibility="collapsed"
-)
-length_spec = SUMMARY_LENGTHS[length_choice]
+st.markdown("#### Paper view")
+view_choice = st.selectbox("What would you like to see?", VIEW_CHOICES)
 
-if length_choice not in st.session_state.summaries:
-    with st.spinner(f"Generating {length_choice.lower()} summary..."):
+if view_choice == "Summary":
+    length_choice = st.radio(
+        "Summary length", list(SUMMARY_LENGTHS.keys()), horizontal=True
+    )
+    length_spec = SUMMARY_LENGTHS[length_choice]
+
+    if length_choice not in st.session_state.summaries:
+        with st.spinner(f"Generating {length_choice.lower()} summary..."):
+            try:
+                if api_key:
+                    st.session_state.summaries[length_choice] = generate_summary(
+                        chunks, length_spec["max_sentences"], length_spec["length_instruction"], api_key
+                    )
+                else:
+                    st.session_state.summaries[length_choice] = None
+            except SummarizerNotTrainedError as e:
+                st.session_state.summaries[length_choice] = {"untrained_error": str(e)}
+
+    summary = st.session_state.summaries[length_choice]
+    if summary and "untrained_error" in summary:
+        st.error(f"⚠️ {summary['untrained_error']}")
+    elif summary:
+        render_verified_answer(summary["answer"], summary["verifications"], summary["is_error"])
+    else:
+        # Offline mode: show the BERT-extracted sentences directly, no Llama call.
         try:
+            draft = bert_summarize(chunks, max_sentences=length_spec["max_sentences"])
+            if draft:
+                render_offline_summary(draft)
+            else:
+                st.error(f"⚠️ {EMPTY_DRAFT_MESSAGE}")
+        except SummarizerNotTrainedError as e:
+            st.error(f"⚠️ {e}")
+else:
+    # Methodology / Title & Key Features: retrieval-grounded, not BERT-extracted.
+    view_spec = VIEW_OPTIONS[view_choice]
+
+    if view_choice not in st.session_state.views:
+        with st.spinner(f"Generating {view_choice.lower()}..."):
             if api_key:
-                st.session_state.summaries[length_choice] = generate_summary(
-                    chunks, length_spec["max_sentences"], length_spec["length_instruction"], api_key
+                st.session_state.views[view_choice] = generate_focused_view(
+                    retriever, view_spec["query"], view_spec["instruction"], api_key
                 )
             else:
-                st.session_state.summaries[length_choice] = None
-        except SummarizerNotTrainedError as e:
-            st.session_state.summaries[length_choice] = {"untrained_error": str(e)}
+                st.session_state.views[view_choice] = None
 
-summary = st.session_state.summaries[length_choice]
-if summary and "untrained_error" in summary:
-    st.error(f"⚠️ {summary['untrained_error']}")
-elif summary:
-    render_verified_answer(summary["answer"], summary["verifications"], summary["is_error"])
-else:
-    # Offline mode: show the BERT-extracted sentences directly, no Llama call.
-    try:
-        draft = bert_summarize(chunks, max_sentences=length_spec["max_sentences"])
-        if draft:
-            render_offline_summary(draft)
-        else:
-            st.error(f"⚠️ {EMPTY_DRAFT_MESSAGE}")
-    except SummarizerNotTrainedError as e:
-        st.error(f"⚠️ {e}")
+    view_result = st.session_state.views[view_choice]
+    if view_result:
+        render_verified_answer(view_result["answer"], view_result["verifications"], view_result["is_error"])
+    else:
+        # Offline mode: show the retrieved passages directly, no Llama call.
+        render_offline_answer(retriever.invoke(view_spec["query"]))
 
 st.divider()
 st.markdown("#### Chat")

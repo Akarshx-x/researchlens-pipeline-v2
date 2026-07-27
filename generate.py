@@ -42,8 +42,36 @@ Polished summary:"""
 )
 
 
+FOCUS_PROMPT = ChatPromptTemplate.from_template(
+    """Answer using only the context below, which was retrieved from a
+research paper. {instruction}
+If the context doesn't contain enough information to do this, say so
+plainly instead of guessing.
+
+Context:
+{context}
+
+Answer:"""
+)
+
+
 def format_docs(docs) -> str:
     return "\n\n".join(doc.page_content for doc in docs)
+
+
+def build_focus_chain(groq_api_key: str | None = None):
+    """Retrieved passages + a fixed instruction -> a runnable chain for a
+    specific "view" of the paper (Methodology, Title & Key Features, ...).
+    Distinct from build_rag_chain (open-ended chat Q&A) and
+    build_polish_chain (rewrites the whole-document BERT extractive draft):
+    this one answers a UI-selected instruction grounded only in passages
+    retrieved for a view-specific query — see app.py's VIEW_OPTIONS."""
+    llm_kwargs = {"model": MODEL_NAME, "temperature": 0}
+    if groq_api_key:
+        llm_kwargs["groq_api_key"] = groq_api_key
+    llm = ChatGroq(**llm_kwargs)
+
+    return FOCUS_PROMPT | llm | StrOutputParser()
 
 
 def build_polish_chain(groq_api_key: str | None = None):

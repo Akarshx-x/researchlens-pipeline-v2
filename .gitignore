@@ -20,3 +20,7 @@ PROJECT_EXPLAINED.txt
 
 # test/demo fixture — the app takes user-uploaded PDFs, doesn't need this
 data/paper.pdf
+
+# fine-tuned BERT summarizer checkpoint + training checkpoints — large
+# binaries, produced locally by train_bert_summarizer.py, not committed
+models/

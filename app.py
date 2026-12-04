@@ -4,49 +4,82 @@ import tempfile
 
 import streamlit as st
 
-from langchain_core.output_parsers import StrOutputParser
-from langchain_groq import ChatGroq
-
-from generate import MODEL_NAME, PROMPT, format_docs, is_error_message, safe_invoke, build_rag_chain
+from bert_summarizer import SummarizerNotTrainedError, summarize as bert_summarize
+from generate import (
+    build_focus_chain,
+    build_polish_chain,
+    build_rag_chain,
+    format_docs,
+    is_error_message,
+    safe_invoke,
+)
 from ingest import load_and_chunk
 from retrieve import build_vectorstore
 from verify import split_sentences, verify_sentence
 
-# Per the guide's requirement: three summary lengths, each pulling more
-# retrieved chunks as the target length grows — a one-page summary needs
-# more source material than a 2-3 sentence one. Even so, k alone isn't
-# reliable for a "summarize the whole paper" instruction (not a real
-# question): its embedding doesn't consistently land near the paper's own
-# content, so plain top-k retrieval can miss it entirely (confirmed live —
-# Short's k=3 pulled reference-list/author-bio chunks and produced "I don't
-# know"). Every academic paper puts its title+abstract in the very first
-# chunk, so generate_summary() below always anchors context on chunks[0] in
-# addition to whatever the retriever finds, regardless of length/k.
+# Per the guide's requirement: three summary lengths. max_sentences controls
+# how many sentences bert_summarizer.py extracts from the paper (more raw
+# material for longer/more structured summaries); length_instruction tells
+# generate.py's polish chain how to rewrite that extracted material.
 SUMMARY_LENGTHS = {
     "Short": {
-        "k": 3,
-        "prompt": (
-            "Provide a short summary of this paper in 2-3 sentences, covering only "
-            "its single most important contribution and result. Be concise."
+        "max_sentences": 4,
+        "length_instruction": (
+            "Rewrite this into 2-3 sentences, covering only the single most "
+            "important contribution and result. Be concise."
         ),
     },
     "Long": {
-        "k": 6,
-        "prompt": (
-            "Provide a detailed summary of this paper in several paragraphs, "
-            "covering its key contributions, methodology, and results."
+        "max_sentences": 10,
+        "length_instruction": (
+            "Rewrite this into several paragraphs, covering the key "
+            "contributions, methodology, and results."
         ),
     },
     "One Page": {
-        "k": 10,
-        "prompt": (
-            "Provide a comprehensive, approximately one-page summary of this paper. "
+        "max_sentences": 18,
+        "length_instruction": (
+            "Rewrite this into a comprehensive, approximately one-page summary. "
             "Structure it with headers: Overview, Methodology, Results, and "
             "Conclusion, covering the key contributions, technical approach, "
             "experimental setup, and findings in detail."
         ),
     },
 }
+
+# Per the guide's requirement: a dropdown for which "view" of the paper to
+# show. "Summary" keeps the existing BERT-extraction -> Llama-polish path
+# (below); the other two skip BERT entirely and instead retrieve the
+# passages most relevant to a view-specific query, then ask Llama to answer
+# a fixed instruction grounded only in those passages (see
+# generate_focused_view / build_focus_chain).
+VIEW_OPTIONS = {
+    "Methodology": {
+        "query": (
+            "methodology approach method model algorithm technique "
+            "experimental setup implementation dataset"
+        ),
+        "instruction": (
+            "Describe the paper's methodology: the approach, models, "
+            "algorithms, or experimental setup it uses. Be specific and "
+            "technical, organized as short paragraphs or bullet points."
+        ),
+    },
+    "Title & Key Features": {
+        "query": "title abstract key contributions main features novelty",
+        "instruction": (
+            "State the paper's title if it appears in the context, then "
+            "list its key features, contributions, or novel aspects as "
+            "bullet points."
+        ),
+    },
+}
+VIEW_CHOICES = ["Summary"] + list(VIEW_OPTIONS.keys())
+
+EMPTY_DRAFT_MESSAGE = (
+    "Couldn't extract any summary-worthy sentences from this PDF — it may be "
+    "image-only, mostly tables/figures, or have unusual formatting."
+)
 
 WELCOME_STEPS = [
     "Upload a research paper (PDF) in the sidebar.",
@@ -164,11 +197,14 @@ class UnusablePDFError(Exception):
 
 
 @st.cache_resource(show_spinner=False)
-def build_vectorstore_for_file(file_bytes: bytes, _filename: str):
+def build_vectorstore_for_file(file_bytes: bytes):
     """Cached so re-running the app doesn't re-embed the same PDF. Keyed on
-    the file's own bytes (and filename, to avoid same-size collisions).
+    the file's own bytes — identical bytes already mean identical content,
+    so nothing else is needed for the cache key.
     Returns the vectorstore itself (not a fixed-k retriever) so callers can
-    derive retrievers with different k — e.g. one per summary length."""
+    derive retrievers with different k for chat, plus the full chunk list
+    (for bert_summarizer.py, which needs the whole paper's text, not a
+    retrieved subset)."""
     with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as tmp:
         tmp.write(file_bytes)
         tmp_path = tmp.name
@@ -187,7 +223,7 @@ def build_vectorstore_for_file(file_bytes: bytes, _filename: str):
             "No extractable text found in this PDF. It might be a "
             "scanned/image-only document — try a text-based PDF instead."
         )
-    return build_vectorstore(chunks), chunks[0], len(chunks)
+    return build_vectorstore(chunks), chunks, len(chunks)
 
 
 def verify_answer(answer: str, source_docs) -> list[dict]:
@@ -213,28 +249,37 @@ def answer_with_verification(chain, retriever, question: str) -> dict:
     return {"answer": answer, "verifications": verify_answer(answer, source_docs), "is_error": False}
 
 
-def anchored_summary_docs(vectorstore, first_chunk, prompt_text: str, k: int) -> list:
-    """Retrieved chunks for prompt_text, always including the paper's first
-    chunk (title+abstract, for virtually any academic paper) even if plain
-    retrieval wouldn't surface it — see the module comment on SUMMARY_LENGTHS
-    for why relying on retrieval alone isn't reliable for a summary prompt."""
-    retriever = vectorstore.as_retriever(search_kwargs={"k": k})
-    retrieved_docs = retriever.invoke(prompt_text)
-    return [first_chunk] + [
-        d for d in retrieved_docs if d.page_content != first_chunk.page_content
-    ]
+def generate_summary(chunks, max_sentences: int, length_instruction: str, groq_api_key: str) -> dict:
+    """Whole-document summarization: bert_summarizer.py extracts the most
+    salient sentences from the full paper, then generate.py's polish chain
+    asks Llama to rewrite them fluently. Replaces the old FAISS-retrieval
+    approach for this path (chat Q&A still uses retrieval — see
+    build_rag_chain)."""
+    draft = bert_summarize(chunks, max_sentences=max_sentences)
+    if not draft:
+        return {"answer": EMPTY_DRAFT_MESSAGE, "verifications": [], "is_error": True}
+
+    chain = build_polish_chain(groq_api_key)
+    answer = safe_invoke(chain, {"draft": draft, "length_instruction": length_instruction})
+    if is_error_message(answer):
+        return {"answer": answer, "verifications": [], "is_error": True}
+    # Verify against the full paper (chunks), not just the draft — the
+    # extractive draft is too narrow a premise pool for the NLI checker:
+    # a faithful paraphrase of paper content that isn't one of the handful
+    # of extracted sentences got wrongly flagged as unsupported (confirmed
+    # live: the One Page summary verified 5/13 against the draft alone vs.
+    # 8/13 against the full paper).
+    return {"answer": answer, "verifications": verify_answer(answer, chunks), "is_error": False}
 
 
-def generate_summary(vectorstore, first_chunk, prompt_text: str, k: int, groq_api_key: str) -> dict:
-    """Like answer_with_verification, but for whole-document summarization
-    using anchored_summary_docs() instead of trusting retrieval alone."""
-    source_docs = anchored_summary_docs(vectorstore, first_chunk, prompt_text, k)
-
-    llm = ChatGroq(model=MODEL_NAME, temperature=0, groq_api_key=groq_api_key)
-    chain = PROMPT | llm | StrOutputParser()
-    answer = safe_invoke(
-        chain, {"context": format_docs(source_docs), "question": prompt_text}
-    )
+def generate_focused_view(retriever, query: str, instruction: str, groq_api_key: str) -> dict:
+    """Methodology / Title & Key Features views: unlike generate_summary
+    (whole-document BERT extraction), these retrieve just the passages most
+    relevant to `query` via the same FAISS retriever chat uses, then ask
+    Llama to answer `instruction` grounded only in those passages."""
+    source_docs = retriever.invoke(query)
+    chain = build_focus_chain(groq_api_key)
+    answer = safe_invoke(chain, {"context": format_docs(source_docs), "instruction": instruction})
     if is_error_message(answer):
         return {"answer": answer, "verifications": [], "is_error": True}
     return {"answer": answer, "verifications": verify_answer(answer, source_docs), "is_error": False}
@@ -279,11 +324,22 @@ def render_offline_answer(source_docs):
         )
 
 
+def render_offline_summary(draft: str):
+    st.info(
+        "No `GROQ_API_KEY` configured — showing the BERT-extracted sentences "
+        "directly instead of a Llama-polished summary."
+    )
+    st.markdown(f"<div class='rl-sentence'>{draft}</div>", unsafe_allow_html=True)
+
+
 # ---- Sidebar ----------------------------------------------------------
 
 with st.sidebar:
     st.markdown("## 🔬 ResearchLens")
-    st.caption("LangChain · FAISS · Llama 3 (Groq) · DeBERTa NLI verification")
+    st.caption(
+        "LangChain · BERT extractive summary → Llama 3 (Groq) polish · "
+        "FAISS chat retrieval · DeBERTa NLI verification"
+    )
 
     uploaded_file = st.file_uploader("Upload a research paper (PDF)", type="pdf")
 
@@ -306,7 +362,7 @@ with st.sidebar:
         st.markdown("**Pipeline status**")
         st.markdown(badge("Ingested & chunked", "verified"), unsafe_allow_html=True)
         st.markdown(badge("Embedded (MiniLM)", "verified"), unsafe_allow_html=True)
-        st.markdown(badge("Indexed (FAISS)", "verified"), unsafe_allow_html=True)
+        st.markdown(badge("Indexed (FAISS, for chat)", "verified"), unsafe_allow_html=True)
 
 
 # ---- Main area ----------------------------------------------------------
@@ -331,12 +387,11 @@ if st.session_state.get("file_id") != file_id:
     st.session_state.file_id = file_id
     st.session_state.messages = []
     st.session_state.summaries = {}
+    st.session_state.views = {}
 
 with st.spinner("Chunking, embedding, and indexing the paper..."):
     try:
-        vectorstore, first_chunk, chunk_count = build_vectorstore_for_file(
-            uploaded_file.getvalue(), uploaded_file.name
-        )
+        vectorstore, chunks, chunk_count = build_vectorstore_for_file(uploaded_file.getvalue())
     except UnusablePDFError as e:
         st.error(f"⚠️ {e}")
         st.stop()
@@ -347,28 +402,61 @@ chain = build_rag_chain(retriever, groq_api_key=api_key) if api_key else None
 st.markdown(f"### 📄 {uploaded_file.name}")
 st.caption(f"{chunk_count} chunks indexed")
 
-st.markdown("#### Summary")
-length_choice = st.radio(
-    "Summary length", list(SUMMARY_LENGTHS.keys()), horizontal=True, label_visibility="collapsed"
-)
-length_spec = SUMMARY_LENGTHS[length_choice]
+st.markdown("#### Paper view")
+view_choice = st.selectbox("What would you like to see?", VIEW_CHOICES)
 
-if length_choice not in st.session_state.summaries:
-    with st.spinner(f"Generating {length_choice.lower()} summary..."):
-        if api_key:
-            st.session_state.summaries[length_choice] = generate_summary(
-                vectorstore, first_chunk, length_spec["prompt"], length_spec["k"], api_key
-            )
-        else:
-            st.session_state.summaries[length_choice] = None
+if view_choice == "Summary":
+    length_choice = st.radio(
+        "Summary length", list(SUMMARY_LENGTHS.keys()), horizontal=True
+    )
+    length_spec = SUMMARY_LENGTHS[length_choice]
 
-summary = st.session_state.summaries[length_choice]
-if summary:
-    render_verified_answer(summary["answer"], summary["verifications"], summary["is_error"])
+    if length_choice not in st.session_state.summaries:
+        with st.spinner(f"Generating {length_choice.lower()} summary..."):
+            try:
+                if api_key:
+                    st.session_state.summaries[length_choice] = generate_summary(
+                        chunks, length_spec["max_sentences"], length_spec["length_instruction"], api_key
+                    )
+                else:
+                    st.session_state.summaries[length_choice] = None
+            except SummarizerNotTrainedError as e:
+                st.session_state.summaries[length_choice] = {"untrained_error": str(e)}
+
+    summary = st.session_state.summaries[length_choice]
+    if summary and "untrained_error" in summary:
+        st.error(f"⚠️ {summary['untrained_error']}")
+    elif summary:
+        render_verified_answer(summary["answer"], summary["verifications"], summary["is_error"])
+    else:
+        # Offline mode: show the BERT-extracted sentences directly, no Llama call.
+        try:
+            draft = bert_summarize(chunks, max_sentences=length_spec["max_sentences"])
+            if draft:
+                render_offline_summary(draft)
+            else:
+                st.error(f"⚠️ {EMPTY_DRAFT_MESSAGE}")
+        except SummarizerNotTrainedError as e:
+            st.error(f"⚠️ {e}")
 else:
-    # Offline mode still anchors on the abstract chunk, same as the live path.
-    docs = anchored_summary_docs(vectorstore, first_chunk, length_spec["prompt"], length_spec["k"])
-    render_offline_answer(docs)
+    # Methodology / Title & Key Features: retrieval-grounded, not BERT-extracted.
+    view_spec = VIEW_OPTIONS[view_choice]
+
+    if view_choice not in st.session_state.views:
+        with st.spinner(f"Generating {view_choice.lower()}..."):
+            if api_key:
+                st.session_state.views[view_choice] = generate_focused_view(
+                    retriever, view_spec["query"], view_spec["instruction"], api_key
+                )
+            else:
+                st.session_state.views[view_choice] = None
+
+    view_result = st.session_state.views[view_choice]
+    if view_result:
+        render_verified_answer(view_result["answer"], view_result["verifications"], view_result["is_error"])
+    else:
+        # Offline mode: show the retrieved passages directly, no Llama call.
+        render_offline_answer(retriever.invoke(view_spec["query"]))
 
 st.divider()
 st.markdown("#### Chat")

@@ -1,0 +1,7 @@
+# Only needed to run train_bert_summarizer.py once, locally. Deliberately
+# kept out of requirements.txt so the deployed app's install doesn't grow —
+# the app only ever loads the checkpoint this produces (via
+# bert_summarizer.py), never these packages.
+datasets==4.4.1
+rouge-score==0.1.2
+accelerate==1.14.0

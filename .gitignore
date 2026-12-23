@@ -24,3 +24,7 @@ data/paper.pdf
 # fine-tuned BERT summarizer checkpoint + training checkpoints — large
 # binaries, produced locally by train_bert_summarizer.py, not committed
 models/
+
+# working files (drafts, patent statement, video): never published
+deliverables/
+.pytest_cache/

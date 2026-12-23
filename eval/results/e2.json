@@ -1,0 +1,611 @@
+{
+  "meta": {
+    "date": "2026-12-23T18:45:23",
+    "code_hashes": {
+      "app.py": "fde8899a4151d8ee1c2e1b461b295ba8cb88d315af7cb85d61af2b37b4ac6e86",
+      "bert_summarizer.py": "9e898a58e1ce9ca28ce20d13860fb613cc22b4fe7d7fa3329ff1223193b2065e",
+      "embed.py": "b47ee6216caf03d7f3e99fac0516f325fd1a6d8f22b03fe546a067789c9c4b84",
+      "generate.py": "313bd6bc1d9ee537f9eacb21bc091718eefcab8ecc752083c62573ef03f42cb9",
+      "ingest.py": "a84d6bf183c4c14a2c707461b889ddd19783ba139fcf3257ccd7e8f11eb6059e",
+      "retrieve.py": "13ff34ec5cd3d689de6889dae75f9870b76517da4fdba50c73b56feba17b1ee5",
+      "train_bert_summarizer.py": "5b87d1bba198a28ee62455afe3a31e0a97ffe239b4cb493653a6478aa21d53f1",
+      "verify.py": "2d84356e5de5602321e4366f22912e53a66a17dbafb6a23ea60686db8ea99b51",
+      "eval/common.py": "00af53f425741a407465b26d4c9f0304fde0a301c27db28fc4c36d92fd9afc18",
+      "eval/e2_summaries.py": "3358c1eb3fd005deab5a7e4bf57a44ab1265836ee029fbe4375ebe6714ce5f99",
+      "eval/llm.py": "ce1997303384748c3fc99dfeed971947fdd3a897c405aef16257f3213abc45d3",
+      "models/bert_summarizer/model.safetensors": "268e84f02c2745ae94661d3344a1945a15139f201356fe0e4f7b1fe437833233"
+    },
+    "code_hash": "45d8fd0e5d2b",
+    "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+    "python": "3.13.7",
+    "torch": "2.13.0",
+    "transformers": "5.13.1",
+    "seed": 42,
+    "device": "mps",
+    "llm": {
+      "backend": "groq",
+      "model": "openai/gpt-oss-20b",
+      "num_ctx": null,
+      "temperature": 1e-08
+    },
+    "length_setting": "Long",
+    "llm_calls_stored": 59,
+    "article_limit_wordpieces": 5000,
+    "n_requested": 10,
+    "n": {
+      "pubmed": 10,
+      "arxiv": 9
+    },
+    "datasets": {
+      "pubmed": [
+        "ccdv/pubmed-summarization",
+        "6b30a2cae59b11ed77cb19959bffccbbd18e1106"
+      ],
+      "arxiv": [
+        "ccdv/arxiv-summarization",
+        "240aaf1a969b3f8cd0ade6986bfad0cd730ee288"
+      ]
+    },
+    "sampling_rule": "test split, rows permuted with numpy default_rng(42); arXiv row 0 excluded; rows with fewer than 2 sentences or an empty abstract skipped; first n kept",
+    "nli_model": "cross-encoder/nli-deberta-v3-base",
+    "notes": [
+      "verified share is a proxy from the NLI checker, not a factuality measure",
+      "bert_draft sentences are copied from the source, so near-100% is expected",
+      "ROUGE, length and LLM time use every document with all four systems; verified share uses only the documents checked (verified_docs), cut for time",
+      "nli_seconds mixes CPU and MPS runs on a loaded machine: not a latency result",
+      "llm_only: arXiv document 10 is missing (request cap), so arXiv n is 9"
+    ]
+  },
+  "metrics": {
+    "e2.pubmed.failed_docs": 0,
+    "e2.pubmed.bert_draft.rouge1": {
+      "mean": 0.3966417389741263,
+      "lo": 0.34604470755583444,
+      "hi": 0.44278763475047184,
+      "n": 10
+    },
+    "e2.pubmed.bert_draft.rouge2": {
+      "mean": 0.14085519666526247,
+      "lo": 0.10049846958018398,
+      "hi": 0.18497486876207306,
+      "n": 10
+    },
+    "e2.pubmed.bert_draft.rougeL": {
+      "mean": 0.19832888357742073,
+      "lo": 0.16846090121874457,
+      "hi": 0.22840853465544267,
+      "n": 10
+    },
+    "e2.pubmed.bert_draft.words": {
+      "mean": 544.2,
+      "lo": 442.9,
+      "hi": 672.5074999999999,
+      "n": 10
+    },
+    "e2.pubmed.bert_draft.extract_seconds": {
+      "mean": 15.970951875002356,
+      "lo": 10.032352379913064,
+      "hi": 21.78927834216258,
+      "n": 10
+    },
+    "e2.pubmed.bert_draft.llm_seconds": {
+      "mean": 0.0,
+      "lo": 0.0,
+      "hi": 0.0,
+      "n": 10
+    },
+    "e2.pubmed.bert_draft.verified_docs": 1,
+    "e2.pubmed.bert_draft.verified_share_per_doc": {
+      "mean": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "n": 1
+    },
+    "e2.pubmed.bert_draft.verified_sentences": 10,
+    "e2.pubmed.bert_draft.total_sentences": 10,
+    "e2.pubmed.bert_draft.nli_seconds": {
+      "mean": 123.41286137502175,
+      "lo": 123.41286137502175,
+      "hi": 123.41286137502175,
+      "n": 1
+    },
+    "e2.pubmed.bert_draft.context_full_docs": 0,
+    "e2.pubmed.bert_llm.rouge1": {
+      "mean": 0.40493846815759504,
+      "lo": 0.3617884029163776,
+      "hi": 0.4433633155660564,
+      "n": 10
+    },
+    "e2.pubmed.bert_llm.rouge2": {
+      "mean": 0.11431302168882644,
+      "lo": 0.08275523934591035,
+      "hi": 0.143054693568842,
+      "n": 10
+    },
+    "e2.pubmed.bert_llm.rougeL": {
+      "mean": 0.19175224617295297,
+      "lo": 0.1702738621411694,
+      "hi": 0.21204713640542247,
+      "n": 10
+    },
+    "e2.pubmed.bert_llm.words": {
+      "mean": 410.8,
+      "lo": 377.1,
+      "hi": 448.9024999999999,
+      "n": 10
+    },
+    "e2.pubmed.bert_llm.extract_seconds": {
+      "mean": 2.4944019207032397,
+      "lo": 1.6169267491661594,
+      "hi": 3.4832799262768805,
+      "n": 10
+    },
+    "e2.pubmed.bert_llm.llm_seconds": {
+      "mean": 3.393649904092308,
+      "lo": 1.966958316761011,
+      "hi": 5.006256347056042,
+      "n": 10
+    },
+    "e2.pubmed.bert_llm.input_tokens": {
+      "mean": 795.3,
+      "lo": 675.6,
+      "hi": 963.7,
+      "n": 10
+    },
+    "e2.pubmed.bert_llm.output_tokens": {
+      "mean": 626.2,
+      "lo": 554.7,
+      "hi": 701.0,
+      "n": 10
+    },
+    "e2.pubmed.bert_llm.verified_docs": 3,
+    "e2.pubmed.bert_llm.verified_share_per_doc": {
+      "mean": 0.665359477124183,
+      "lo": 0.5294117647058824,
+      "hi": 0.8000000000000002,
+      "n": 3
+    },
+    "e2.pubmed.bert_llm.verified_sentences": 33,
+    "e2.pubmed.bert_llm.total_sentences": 49,
+    "e2.pubmed.bert_llm.nli_seconds": {
+      "mean": 70.18037761134717,
+      "lo": 45.023016582999844,
+      "hi": 118.1734152919962,
+      "n": 3
+    },
+    "e2.pubmed.bert_llm.context_full_docs": 0,
+    "e2.pubmed.lead10_llm.rouge1": {
+      "mean": 0.3415266344560352,
+      "lo": 0.3007163939759912,
+      "hi": 0.3841839712606495,
+      "n": 10
+    },
+    "e2.pubmed.lead10_llm.rouge2": {
+      "mean": 0.07252410156981878,
+      "lo": 0.0504727781647259,
+      "hi": 0.09809164151619311,
+      "n": 10
+    },
+    "e2.pubmed.lead10_llm.rougeL": {
+      "mean": 0.15429583196944524,
+      "lo": 0.13706987759042302,
+      "hi": 0.17247201602357098,
+      "n": 10
+    },
+    "e2.pubmed.lead10_llm.words": {
+      "mean": 286.0,
+      "lo": 242.3,
+      "hi": 341.30249999999995,
+      "n": 10
+    },
+    "e2.pubmed.lead10_llm.extract_seconds": {
+      "mean": 0.0005032540124375373,
+      "lo": 0.0003948331924038939,
+      "hi": 0.0006132619678101036,
+      "n": 10
+    },
+    "e2.pubmed.lead10_llm.llm_seconds": {
+      "mean": 0.9102028958150186,
+      "lo": 0.8152299301627499,
+      "hi": 1.041188745698455,
+      "n": 10
+    },
+    "e2.pubmed.lead10_llm.input_tokens": {
+      "mean": 617.7,
+      "lo": 463.7975,
+      "hi": 876.1025,
+      "n": 10
+    },
+    "e2.pubmed.lead10_llm.output_tokens": {
+      "mean": 425.5,
+      "lo": 347.7975,
+      "hi": 536.4,
+      "n": 10
+    },
+    "e2.pubmed.lead10_llm.verified_docs": 3,
+    "e2.pubmed.lead10_llm.verified_share_per_doc": {
+      "mean": 0.6402116402116402,
+      "lo": 0.5,
+      "hi": 0.7777777777777778,
+      "n": 3
+    },
+    "e2.pubmed.lead10_llm.verified_sentences": 21,
+    "e2.pubmed.lead10_llm.total_sentences": 33,
+    "e2.pubmed.lead10_llm.nli_seconds": {
+      "mean": 48.49267655535368,
+      "lo": 27.31279741600156,
+      "hi": 73.04761966702063,
+      "n": 3
+    },
+    "e2.pubmed.lead10_llm.context_full_docs": 0,
+    "e2.pubmed.llm_only.rouge1": {
+      "mean": 0.44090072762566096,
+      "lo": 0.37995559221719766,
+      "hi": 0.49473034222696705,
+      "n": 10
+    },
+    "e2.pubmed.llm_only.rouge2": {
+      "mean": 0.12620356229337729,
+      "lo": 0.1007089070707279,
+      "hi": 0.15059212945675413,
+      "n": 10
+    },
+    "e2.pubmed.llm_only.rougeL": {
+      "mean": 0.20801320422076142,
+      "lo": 0.18540985128839826,
+      "hi": 0.22970265276380228,
+      "n": 10
+    },
+    "e2.pubmed.llm_only.words": {
+      "mean": 426.0,
+      "lo": 358.1,
+      "hi": 508.7,
+      "n": 10
+    },
+    "e2.pubmed.llm_only.extract_seconds": {
+      "mean": 0.0,
+      "lo": 0.0,
+      "hi": 0.0,
+      "n": 10
+    },
+    "e2.pubmed.llm_only.llm_seconds": {
+      "mean": 3.71225574160344,
+      "lo": 2.0980141743735294,
+      "hi": 5.397527778018266,
+      "n": 10
+    },
+    "e2.pubmed.llm_only.input_tokens": {
+      "mean": 4614.9,
+      "lo": 3929.1974999999998,
+      "hi": 5136.214999999999,
+      "n": 10
+    },
+    "e2.pubmed.llm_only.output_tokens": {
+      "mean": 685.1,
+      "lo": 579.795,
+      "hi": 811.4024999999999,
+      "n": 10
+    },
+    "e2.pubmed.llm_only.verified_docs": 3,
+    "e2.pubmed.llm_only.verified_share_per_doc": {
+      "mean": 0.42638888888888893,
+      "lo": 0.3,
+      "hi": 0.5625,
+      "n": 3
+    },
+    "e2.pubmed.llm_only.verified_sentences": 20,
+    "e2.pubmed.llm_only.total_sentences": 48,
+    "e2.pubmed.llm_only.nli_seconds": {
+      "mean": 79.38434197229799,
+      "lo": 44.522092124971095,
+      "hi": 142.22248949995264,
+      "n": 3
+    },
+    "e2.pubmed.llm_only.context_full_docs": 0,
+    "e2.pubmed.llm_only.articles_cut": 4,
+    "e2.pubmed.diff.bert_llm_minus_lead10_llm.rouge1": {
+      "mean": 0.06341183370155973,
+      "lo": 0.013286651189782846,
+      "hi": 0.11457526227823943,
+      "n": 10
+    },
+    "e2.pubmed.diff.bert_llm_minus_lead10_llm.rouge2": {
+      "mean": 0.04178892011900768,
+      "lo": 0.001381865106147252,
+      "hi": 0.08198648173063096,
+      "n": 10
+    },
+    "e2.pubmed.diff.bert_llm_minus_lead10_llm.rougeL": {
+      "mean": 0.037456414203507704,
+      "lo": 0.012128087039247894,
+      "hi": 0.06089255905937027,
+      "n": 10
+    },
+    "e2.pubmed.diff.bert_llm_minus_llm_only.rouge1": {
+      "mean": -0.035962259468065944,
+      "lo": -0.07134493640301141,
+      "hi": -0.009236085409721158,
+      "n": 10
+    },
+    "e2.pubmed.diff.bert_llm_minus_llm_only.rouge2": {
+      "mean": -0.01189054060455085,
+      "lo": -0.03356519035225411,
+      "hi": 0.011148692305459073,
+      "n": 10
+    },
+    "e2.pubmed.diff.bert_llm_minus_llm_only.rougeL": {
+      "mean": -0.016260958047808437,
+      "lo": -0.02795980342578876,
+      "hi": -0.004609695649346225,
+      "n": 10
+    },
+    "e2.arxiv.failed_docs": 0,
+    "e2.arxiv.bert_draft.rouge1": {
+      "mean": 0.40649938110576106,
+      "lo": 0.3408252581173972,
+      "hi": 0.4625972533272934,
+      "n": 9
+    },
+    "e2.arxiv.bert_draft.rouge2": {
+      "mean": 0.17648832856825306,
+      "lo": 0.14064776647039542,
+      "hi": 0.21239089391287364,
+      "n": 9
+    },
+    "e2.arxiv.bert_draft.rougeL": {
+      "mean": 0.19739927591554327,
+      "lo": 0.17566247449544473,
+      "hi": 0.219627779631401,
+      "n": 9
+    },
+    "e2.arxiv.bert_draft.words": {
+      "mean": 466.6666666666667,
+      "lo": 431.1083333333333,
+      "hi": 501.22222222222223,
+      "n": 9
+    },
+    "e2.arxiv.bert_draft.extract_seconds": {
+      "mean": 22.455269986110377,
+      "lo": 14.699099207479675,
+      "hi": 30.417586647929497,
+      "n": 9
+    },
+    "e2.arxiv.bert_draft.llm_seconds": {
+      "mean": 0.0,
+      "lo": 0.0,
+      "hi": 0.0,
+      "n": 9
+    },
+    "e2.arxiv.bert_draft.verified_docs": 0,
+    "e2.arxiv.bert_draft.context_full_docs": 0,
+    "e2.arxiv.bert_llm.rouge1": {
+      "mean": 0.369187243397658,
+      "lo": 0.3088347294153451,
+      "hi": 0.42603849318697906,
+      "n": 9
+    },
+    "e2.arxiv.bert_llm.rouge2": {
+      "mean": 0.11834604599587698,
+      "lo": 0.0969448004794498,
+      "hi": 0.1419348035994252,
+      "n": 9
+    },
+    "e2.arxiv.bert_llm.rougeL": {
+      "mean": 0.17382164391205066,
+      "lo": 0.1528600994559286,
+      "hi": 0.19337041588085457,
+      "n": 9
+    },
+    "e2.arxiv.bert_llm.words": {
+      "mean": 453.77777777777777,
+      "lo": 399.6666666666667,
+      "hi": 514.2249999999999,
+      "n": 9
+    },
+    "e2.arxiv.bert_llm.extract_seconds": {
+      "mean": 5.122060194773237,
+      "lo": 3.3843913007860666,
+      "hi": 7.072296380848274,
+      "n": 9
+    },
+    "e2.arxiv.bert_llm.llm_seconds": {
+      "mean": 3.453328351781238,
+      "lo": 1.9587463371368357,
+      "hi": 5.042612161888327,
+      "n": 9
+    },
+    "e2.arxiv.bert_llm.input_tokens": {
+      "mean": 699.7777777777778,
+      "lo": 665.7750000000001,
+      "hi": 734.5583333333333,
+      "n": 9
+    },
+    "e2.arxiv.bert_llm.output_tokens": {
+      "mean": 648.7777777777778,
+      "lo": 580.5527777777778,
+      "hi": 730.0055555555555,
+      "n": 9
+    },
+    "e2.arxiv.bert_llm.verified_docs": 2,
+    "e2.arxiv.bert_llm.verified_share_per_doc": {
+      "mean": 0.8516483516483516,
+      "lo": 0.8461538461538461,
+      "hi": 0.8571428571428571,
+      "n": 2
+    },
+    "e2.arxiv.bert_llm.verified_sentences": 34,
+    "e2.arxiv.bert_llm.total_sentences": 40,
+    "e2.arxiv.bert_llm.nli_seconds": {
+      "mean": 256.80079074949026,
+      "lo": 73.79010341595858,
+      "hi": 439.81147808302194,
+      "n": 2
+    },
+    "e2.arxiv.bert_llm.context_full_docs": 0,
+    "e2.arxiv.lead10_llm.rouge1": {
+      "mean": 0.379189956547229,
+      "lo": 0.340805874154617,
+      "hi": 0.4174187917881867,
+      "n": 9
+    },
+    "e2.arxiv.lead10_llm.rouge2": {
+      "mean": 0.09101963060118366,
+      "lo": 0.07265770442614204,
+      "hi": 0.11382736543784923,
+      "n": 9
+    },
+    "e2.arxiv.lead10_llm.rougeL": {
+      "mean": 0.18234770500580505,
+      "lo": 0.16195230049875364,
+      "hi": 0.20878611059046767,
+      "n": 9
+    },
+    "e2.arxiv.lead10_llm.words": {
+      "mean": 304.77777777777777,
+      "lo": 273.1111111111111,
+      "hi": 338.55555555555554,
+      "n": 9
+    },
+    "e2.arxiv.lead10_llm.extract_seconds": {
+      "mean": 0.0008710414533399873,
+      "lo": 0.0006120924436901179,
+      "hi": 0.0011639450280603746,
+      "n": 9
+    },
+    "e2.arxiv.lead10_llm.llm_seconds": {
+      "mean": 0.8734208056638535,
+      "lo": 0.7927398936525505,
+      "hi": 0.943279164917476,
+      "n": 9
+    },
+    "e2.arxiv.lead10_llm.input_tokens": {
+      "mean": 533.6666666666666,
+      "lo": 503.21944444444443,
+      "hi": 566.1111111111111,
+      "n": 9
+    },
+    "e2.arxiv.lead10_llm.output_tokens": {
+      "mean": 436.1111111111111,
+      "lo": 392.8888888888889,
+      "hi": 483.22222222222223,
+      "n": 9
+    },
+    "e2.arxiv.lead10_llm.verified_docs": 2,
+    "e2.arxiv.lead10_llm.verified_share_per_doc": {
+      "mean": 0.521978021978022,
+      "lo": 0.42857142857142855,
+      "hi": 0.6153846153846154,
+      "n": 2
+    },
+    "e2.arxiv.lead10_llm.verified_sentences": 14,
+    "e2.arxiv.lead10_llm.total_sentences": 27,
+    "e2.arxiv.lead10_llm.nli_seconds": {
+      "mean": 114.55826393698226,
+      "lo": 73.99602645798586,
+      "hi": 155.12050141597865,
+      "n": 2
+    },
+    "e2.arxiv.lead10_llm.context_full_docs": 0,
+    "e2.arxiv.llm_only.rouge1": {
+      "mean": 0.3359629713899944,
+      "lo": 0.2798801119443572,
+      "hi": 0.39557619903643193,
+      "n": 9
+    },
+    "e2.arxiv.llm_only.rouge2": {
+      "mean": 0.11521377236709908,
+      "lo": 0.09042021263580634,
+      "hi": 0.14206448958554688,
+      "n": 9
+    },
+    "e2.arxiv.llm_only.rougeL": {
+      "mean": 0.1673889879386568,
+      "lo": 0.141568362057264,
+      "hi": 0.19692609929823546,
+      "n": 9
+    },
+    "e2.arxiv.llm_only.words": {
+      "mean": 545.6666666666666,
+      "lo": 483.6666666666667,
+      "hi": 599.7777777777778,
+      "n": 9
+    },
+    "e2.arxiv.llm_only.extract_seconds": {
+      "mean": 0.0,
+      "lo": 0.0,
+      "hi": 0.0,
+      "n": 9
+    },
+    "e2.arxiv.llm_only.llm_seconds": {
+      "mean": 4.053974472322604,
+      "lo": 2.472388339033286,
+      "hi": 5.669539753957198,
+      "n": 9
+    },
+    "e2.arxiv.llm_only.input_tokens": {
+      "mean": 4921.888888888889,
+      "lo": 4767.444444444444,
+      "hi": 5102.888888888889,
+      "n": 9
+    },
+    "e2.arxiv.llm_only.output_tokens": {
+      "mean": 830.1111111111111,
+      "lo": 711.661111111111,
+      "hi": 946.3333333333334,
+      "n": 9
+    },
+    "e2.arxiv.llm_only.verified_docs": 2,
+    "e2.arxiv.llm_only.verified_share_per_doc": {
+      "mean": 0.3682539682539682,
+      "lo": 0.2222222222222222,
+      "hi": 0.5142857142857142,
+      "n": 2
+    },
+    "e2.arxiv.llm_only.verified_sentences": 24,
+    "e2.arxiv.llm_only.total_sentences": 62,
+    "e2.arxiv.llm_only.nli_seconds": {
+      "mean": 210.60070562449982,
+      "lo": 180.08255554101197,
+      "hi": 241.11885570798768,
+      "n": 2
+    },
+    "e2.arxiv.llm_only.context_full_docs": 0,
+    "e2.arxiv.llm_only.articles_cut": 8,
+    "e2.arxiv.diff.bert_llm_minus_lead10_llm.rouge1": {
+      "mean": -0.010002713149570915,
+      "lo": -0.04575375338036804,
+      "hi": 0.029541324819310443,
+      "n": 9
+    },
+    "e2.arxiv.diff.bert_llm_minus_lead10_llm.rouge2": {
+      "mean": 0.027326415394693333,
+      "lo": 0.005593227098170619,
+      "hi": 0.05353662309201374,
+      "n": 9
+    },
+    "e2.arxiv.diff.bert_llm_minus_lead10_llm.rougeL": {
+      "mean": -0.008526061093754422,
+      "lo": -0.02455686288957713,
+      "hi": 0.005418325955305902,
+      "n": 9
+    },
+    "e2.arxiv.diff.bert_llm_minus_llm_only.rouge1": {
+      "mean": 0.03322427200766363,
+      "lo": 1.1166411185932845e-05,
+      "hi": 0.06350883016874959,
+      "n": 9
+    },
+    "e2.arxiv.diff.bert_llm_minus_llm_only.rouge2": {
+      "mean": 0.0031322736287779126,
+      "lo": -0.004849483891593649,
+      "hi": 0.010989981985260027,
+      "n": 9
+    },
+    "e2.arxiv.diff.bert_llm_minus_llm_only.rougeL": {
+      "mean": 0.006432655973393851,
+      "lo": -0.00951032027358422,
+      "hi": 0.02141788208707467,
+      "n": 9
+    }
+  }
+}

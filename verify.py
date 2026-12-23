@@ -7,8 +7,8 @@ from generate import build_rag_chain, safe_invoke
 from ingest import load_and_chunk
 from retrieve import build_retriever
 
-# Small checkpoint by design — deberta-large-mnli (~1.5GB) would recreate the
-# RAM-wall problem that already ruled out local Ollama. See PROJECT_STATE.md.
+# Small checkpoint by design — deberta-large-mnli (~1.5GB) would use far
+# more memory than this app needs to.
 MODEL_NAME = "cross-encoder/nli-deberta-v3-base"
 
 _model = None

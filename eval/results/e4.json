@@ -1,0 +1,54 @@
+{
+  "meta": {
+    "date": "2026-12-23T18:45:18",
+    "code_hashes": {
+      "app.py": "fde8899a4151d8ee1c2e1b461b295ba8cb88d315af7cb85d61af2b37b4ac6e86",
+      "bert_summarizer.py": "9e898a58e1ce9ca28ce20d13860fb613cc22b4fe7d7fa3329ff1223193b2065e",
+      "embed.py": "b47ee6216caf03d7f3e99fac0516f325fd1a6d8f22b03fe546a067789c9c4b84",
+      "generate.py": "313bd6bc1d9ee537f9eacb21bc091718eefcab8ecc752083c62573ef03f42cb9",
+      "ingest.py": "a84d6bf183c4c14a2c707461b889ddd19783ba139fcf3257ccd7e8f11eb6059e",
+      "retrieve.py": "13ff34ec5cd3d689de6889dae75f9870b76517da4fdba50c73b56feba17b1ee5",
+      "train_bert_summarizer.py": "5b87d1bba198a28ee62455afe3a31e0a97ffe239b4cb493653a6478aa21d53f1",
+      "verify.py": "2d84356e5de5602321e4366f22912e53a66a17dbafb6a23ea60686db8ea99b51",
+      "eval/common.py": "00af53f425741a407465b26d4c9f0304fde0a301c27db28fc4c36d92fd9afc18",
+      "eval/e4_errors.py": "54006d8e918b38d2a7f5576b8e5ff8c973624fe93b5de33b189143ff366104c0",
+      "models/bert_summarizer/model.safetensors": "268e84f02c2745ae94661d3344a1945a15139f201356fe0e4f7b1fe437833233"
+    },
+    "code_hash": "e77493d39404",
+    "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+    "python": "3.13.7",
+    "torch": "2.13.0",
+    "transformers": "5.13.1",
+    "seed": 42,
+    "device": "cpu",
+    "nli_model": "cross-encoder/nli-deberta-v3-base",
+    "synthetic": true,
+    "spot_checked": true,
+    "e2_rows_code": [
+      "afa88e66bca5"
+    ],
+    "notes": [
+      "variants are made by script (synthetic errors)",
+      "sentences found verbatim in the source are excluded"
+    ]
+  },
+  "metrics": {
+    "e4.accepted_candidates": 130,
+    "e4.sampled_sentences": 40,
+    "e4.rejected_at_spot_check": 4,
+    "e4.number.flagged_share": {
+      "mean": 0.0,
+      "lo": 0.0,
+      "hi": 0.0,
+      "n": 2
+    },
+    "e4.number.flagged": 0,
+    "e4.negation.flagged_share": {
+      "mean": 0.8235294117647058,
+      "lo": 0.6470588235294118,
+      "hi": 1.0,
+      "n": 17
+    },
+    "e4.negation.flagged": 14
+  }
+}

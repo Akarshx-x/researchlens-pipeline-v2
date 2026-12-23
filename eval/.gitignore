@@ -1,0 +1,6 @@
+# downloaded datasets, papers and full article text: never committed
+data/
+# per-document rows contain model output and source sentences
+results/*.jsonl
+results/*.csv
+__pycache__/

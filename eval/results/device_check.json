@@ -1,0 +1,30 @@
+{
+  "meta": {
+    "date": "2026-12-23T14:14:06",
+    "code_hashes": {
+      "app.py": "87fae4da2355195d1e715790f0f0d6aab1369a1947cdf96936cd1262c8507297",
+      "bert_summarizer.py": "9e898a58e1ce9ca28ce20d13860fb613cc22b4fe7d7fa3329ff1223193b2065e",
+      "embed.py": "b47ee6216caf03d7f3e99fac0516f325fd1a6d8f22b03fe546a067789c9c4b84",
+      "generate.py": "313bd6bc1d9ee537f9eacb21bc091718eefcab8ecc752083c62573ef03f42cb9",
+      "ingest.py": "a84d6bf183c4c14a2c707461b889ddd19783ba139fcf3257ccd7e8f11eb6059e",
+      "retrieve.py": "13ff34ec5cd3d689de6889dae75f9870b76517da4fdba50c73b56feba17b1ee5",
+      "train_bert_summarizer.py": "5b87d1bba198a28ee62455afe3a31e0a97ffe239b4cb493653a6478aa21d53f1",
+      "verify.py": "2d84356e5de5602321e4366f22912e53a66a17dbafb6a23ea60686db8ea99b51",
+      "eval/common.py": "6bb761b24423eeb3d3d789ab313f9ae17c444083738b46dde5bba3be7b5fa15e",
+      "eval/check_device.py": "bb8741d3baa9e54981bb0c3c5e6c082467a8f83d9a266efa634a0adf0b7497bd",
+      "models/bert_summarizer/model.safetensors": "268e84f02c2745ae94661d3344a1945a15139f201356fe0e4f7b1fe437833233"
+    },
+    "code_hash": "bb753c1ece78",
+    "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+    "python": "3.13.7",
+    "torch": "2.13.0",
+    "transformers": "5.13.1",
+    "seed": 42,
+    "n": 5
+  },
+  "checkpoint_sha256": "268e84f02c2745ae94661d3344a1945a15139f201356fe0e4f7b1fe437833233",
+  "bert_top18_identical": true,
+  "nli_identical": true,
+  "max_abs_score_difference": 6.556510925292969e-07,
+  "passed": true
+}

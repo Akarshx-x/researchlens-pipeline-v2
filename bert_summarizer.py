@@ -4,31 +4,65 @@
 # fine-tuned by train_bert_summarizer.py, then keeps the top-scoring
 # sentences (restored to their original reading order) as a draft summary.
 # generate.py's polish chain rewrites that draft into fluent prose — this
-# module never talks to Llama itself.
+# module never talks to the LLM itself.
 import os
 import re
 
 import torch
 from transformers import BertForSequenceClassification, BertTokenizerFast
 
+from ingest import CHUNK_OVERLAP
 from verify import split_sentences
 
 CHECKPOINT_DIR = "models/bert_summarizer"
 MAX_SEQ_LEN = 64
+# Shorter suffix/prefix matches are treated as coincidence, not splitter overlap.
+MIN_OVERLAP = 10
 
 _model = None
 _tokenizer = None
 
 
+def _overlap_length(previous: str, current: str) -> int:
+    """Length of the longest text that both ends `previous` and starts
+    `current`, on word boundaries. 0 if there is none worth removing."""
+    longest = min(CHUNK_OVERLAP, len(previous), len(current))
+    for k in range(longest, MIN_OVERLAP - 1, -1):
+        if (
+            previous.endswith(current[:k])
+            and (k == len(previous) or previous[-k - 1].isspace())
+            and (k == len(current) or current[k].isspace())
+        ):
+            return k
+    return 0
+
+
+def _join_without_overlap(chunks) -> str:
+    """Rebuild the paper's text from its chunks, keeping each overlapping span
+    once. Only neighbouring chunks of the same page can overlap, because
+    ingest.py splits page by page. A sentence cut by a chunk boundary is
+    joined back together."""
+    parts = []
+    previous = None
+    for chunk in chunks:
+        text = chunk.page_content
+        overlap = 0
+        if previous is not None and previous.metadata.get("page") == chunk.metadata.get("page"):
+            overlap = _overlap_length(previous.page_content, text)
+        if overlap:
+            parts.append(text[overlap:])
+        else:
+            parts.append(("\n" if parts else "") + text)
+        previous = chunk
+    return "".join(parts)
+
+
 def _dedupe_near_duplicates(sentences: list[str]) -> list[str]:
-    """ingest.py's chunks overlap by 200 chars, so a span of raw text can
-    appear twice across adjacent chunks — but an abbreviation-like period
-    (e.g. "VII.") can make the sentence splitter cut the two copies at
-    different points, so they aren't byte-identical even though they're
-    the same underlying sentence (confirmed live: one copy truncated at
-    "...optimizing VII." right where the other continues to "...for space
-    surveillance."). Fingerprint by a normalized prefix instead of the
-    whole string, keeping whichever copy is longest (most complete)."""
+    """Drop sentences that repeat within the paper (running headers, repeated
+    statements). Fingerprint by a normalized prefix instead of the whole
+    string, because the splitter can cut two copies at different points, and
+    keep whichever copy is longest (most complete). Chunk overlap is handled
+    earlier, by _join_without_overlap()."""
     FINGERPRINT_LEN = 50
     best_for_fingerprint: dict[str, str] = {}
     order: list[str] = []
@@ -86,7 +120,7 @@ def summarize(chunks, max_sentences: int = 6) -> str:
     """List of LangChain Documents (see ingest.load_and_chunk) -> a draft
     extractive summary: the highest-scoring sentences from the whole paper,
     restored to their original reading order."""
-    full_text = "\n".join(chunk.page_content for chunk in chunks)
+    full_text = _join_without_overlap(chunks)
     sentences = _dedupe_near_duplicates(split_sentences(full_text))
     scores = score_sentences(sentences)
 

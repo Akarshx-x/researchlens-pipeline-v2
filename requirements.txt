@@ -16,7 +16,7 @@ sentence-transformers==5.6.0
 # Vector store (Part 3)
 faiss-cpu==1.14.3
 
-# Generation — Llama 3 via Groq (Part 4)
+# Generation — gpt-oss-20b via Groq (Part 4)
 groq==0.37.1
 
 # Verification — DeBERTa NLI (Part 5)

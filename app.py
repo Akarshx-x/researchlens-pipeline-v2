@@ -10,6 +10,7 @@ from generate import (
     build_polish_chain,
     build_rag_chain,
     format_docs,
+    get_model_name,
     is_error_message,
     safe_invoke,
 )
@@ -48,9 +49,9 @@ SUMMARY_LENGTHS = {
 }
 
 # Per the guide's requirement: a dropdown for which "view" of the paper to
-# show. "Summary" keeps the existing BERT-extraction -> Llama-polish path
+# show. "Summary" keeps the existing BERT-extraction -> LLM-polish path
 # (below); the other two skip BERT entirely and instead retrieve the
-# passages most relevant to a view-specific query, then ask Llama to answer
+# passages most relevant to a view-specific query, then ask the LLM to answer
 # a fixed instruction grounded only in those passages (see
 # generate_focused_view / build_focus_chain).
 VIEW_OPTIONS = {
@@ -67,6 +68,8 @@ VIEW_OPTIONS = {
     },
     "Title & Key Features": {
         "query": "title abstract key contributions main features novelty",
+        # Similarity search can miss the title block, so always include it.
+        "include_first_chunk": True,
         "instruction": (
             "State the paper's title if it appears in the context, then "
             "list its key features, contributions, or novel aspects as "
@@ -252,7 +255,7 @@ def answer_with_verification(chain, retriever, question: str) -> dict:
 def generate_summary(chunks, max_sentences: int, length_instruction: str, groq_api_key: str) -> dict:
     """Whole-document summarization: bert_summarizer.py extracts the most
     salient sentences from the full paper, then generate.py's polish chain
-    asks Llama to rewrite them fluently. Replaces the old FAISS-retrieval
+    asks the LLM to rewrite them fluently. Replaces the old FAISS-retrieval
     approach for this path (chat Q&A still uses retrieval — see
     build_rag_chain)."""
     draft = bert_summarize(chunks, max_sentences=max_sentences)
@@ -272,12 +275,18 @@ def generate_summary(chunks, max_sentences: int, length_instruction: str, groq_a
     return {"answer": answer, "verifications": verify_answer(answer, chunks), "is_error": False}
 
 
-def generate_focused_view(retriever, query: str, instruction: str, groq_api_key: str) -> dict:
+def generate_focused_view(
+    retriever, query: str, instruction: str, groq_api_key: str, first_chunk=None
+) -> dict:
     """Methodology / Title & Key Features views: unlike generate_summary
     (whole-document BERT extraction), these retrieve just the passages most
     relevant to `query` via the same FAISS retriever chat uses, then ask
-    Llama to answer `instruction` grounded only in those passages."""
+    the LLM to answer `instruction` grounded only in those passages."""
     source_docs = retriever.invoke(query)
+    if first_chunk is not None:
+        source_docs = [first_chunk] + [
+            d for d in source_docs if d.page_content != first_chunk.page_content
+        ]
     chain = build_focus_chain(groq_api_key)
     answer = safe_invoke(chain, {"context": format_docs(source_docs), "instruction": instruction})
     if is_error_message(answer):
@@ -317,9 +326,11 @@ def render_offline_answer(source_docs):
         "from the paper directly instead of a generated answer."
     )
     for doc in source_docs:
+        page = doc.metadata.get("page")  # PyPDFLoader counts pages from 0
+        page_number = page + 1 if page is not None else "?"
         st.markdown(
             f"<div class='rl-sentence'>{doc.page_content}"
-            f"<div class='rl-source'>page {doc.metadata.get('page', '?')}</div></div>",
+            f"<div class='rl-source'>page {page_number}</div></div>",
             unsafe_allow_html=True,
         )
 
@@ -327,7 +338,7 @@ def render_offline_answer(source_docs):
 def render_offline_summary(draft: str):
     st.info(
         "No `GROQ_API_KEY` configured — showing the BERT-extracted sentences "
-        "directly instead of a Llama-polished summary."
+        "directly instead of a LLM-polished summary."
     )
     st.markdown(f"<div class='rl-sentence'>{draft}</div>", unsafe_allow_html=True)
 
@@ -337,7 +348,7 @@ def render_offline_summary(draft: str):
 with st.sidebar:
     st.markdown("## 🔬 ResearchLens")
     st.caption(
-        "LangChain · BERT extractive summary → Llama 3 (Groq) polish · "
+        f"LangChain · BERT extractive summary → {get_model_name()} (Groq) polish · "
         "FAISS chat retrieval · DeBERTa NLI verification"
     )
 
@@ -429,7 +440,7 @@ if view_choice == "Summary":
     elif summary:
         render_verified_answer(summary["answer"], summary["verifications"], summary["is_error"])
     else:
-        # Offline mode: show the BERT-extracted sentences directly, no Llama call.
+        # Offline mode: show the BERT-extracted sentences directly, no LLM call.
         try:
             draft = bert_summarize(chunks, max_sentences=length_spec["max_sentences"])
             if draft:
@@ -446,7 +457,11 @@ else:
         with st.spinner(f"Generating {view_choice.lower()}..."):
             if api_key:
                 st.session_state.views[view_choice] = generate_focused_view(
-                    retriever, view_spec["query"], view_spec["instruction"], api_key
+                    retriever,
+                    view_spec["query"],
+                    view_spec["instruction"],
+                    api_key,
+                    first_chunk=chunks[0] if view_spec.get("include_first_chunk") else None,
                 )
             else:
                 st.session_state.views[view_choice] = None
@@ -455,7 +470,7 @@ else:
     if view_result:
         render_verified_answer(view_result["answer"], view_result["verifications"], view_result["is_error"])
     else:
-        # Offline mode: show the retrieved passages directly, no Llama call.
+        # Offline mode: show the retrieved passages directly, no LLM call.
         render_offline_answer(retriever.invoke(view_spec["query"]))
 
 st.divider()

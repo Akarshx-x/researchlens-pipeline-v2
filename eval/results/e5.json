@@ -1,0 +1,158 @@
+{
+  "meta": {
+    "date": "2026-12-23T18:58:03",
+    "code_hashes": {
+      "app.py": "fde8899a4151d8ee1c2e1b461b295ba8cb88d315af7cb85d61af2b37b4ac6e86",
+      "bert_summarizer.py": "9e898a58e1ce9ca28ce20d13860fb613cc22b4fe7d7fa3329ff1223193b2065e",
+      "embed.py": "b47ee6216caf03d7f3e99fac0516f325fd1a6d8f22b03fe546a067789c9c4b84",
+      "generate.py": "313bd6bc1d9ee537f9eacb21bc091718eefcab8ecc752083c62573ef03f42cb9",
+      "ingest.py": "a84d6bf183c4c14a2c707461b889ddd19783ba139fcf3257ccd7e8f11eb6059e",
+      "retrieve.py": "13ff34ec5cd3d689de6889dae75f9870b76517da4fdba50c73b56feba17b1ee5",
+      "train_bert_summarizer.py": "5b87d1bba198a28ee62455afe3a31e0a97ffe239b4cb493653a6478aa21d53f1",
+      "verify.py": "2d84356e5de5602321e4366f22912e53a66a17dbafb6a23ea60686db8ea99b51",
+      "eval/common.py": "00af53f425741a407465b26d4c9f0304fde0a301c27db28fc4c36d92fd9afc18",
+      "eval/e5_latency.py": "850a152d9f5148f526fe39644f1902f3a0beb4a3f3115c114dceeb99d29a324f",
+      "eval/llm.py": "ce1997303384748c3fc99dfeed971947fdd3a897c405aef16257f3213abc45d3",
+      "models/bert_summarizer/model.safetensors": "268e84f02c2745ae94661d3344a1945a15139f201356fe0e4f7b1fe437833233"
+    },
+    "code_hash": "00c61f8596b3",
+    "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+    "python": "3.13.7",
+    "torch": "2.13.0",
+    "transformers": "5.13.1",
+    "seed": 42,
+    "n": 2,
+    "device": {
+      "bert": "cpu",
+      "nli": "cpu"
+    },
+    "llm": null,
+    "papers": [
+      {
+        "doi": "10.1371/journal.pone.0312623",
+        "title": "Empowering legal justice with AI: A reinforcement learning SAC-VAE framework for advanced legal text summarization",
+        "pages": 11,
+        "licence": "CC BY (stated in the PDF)",
+        "url": "https://journals.plos.org/plosone/article/file?id=10.1371/journal.pone.0312623&type=printable",
+        "sha256": "e4e1db97e3139f32c2a42edca058a95c874673b3b13245bd12463197097e34bc"
+      },
+      {
+        "doi": "10.1371/journal.pone.0285376",
+        "title": "Graph-based extractive text summarization method for Hausa text",
+        "pages": 15,
+        "licence": "CC BY (stated in the PDF)",
+        "url": "https://journals.plos.org/plosone/article/file?id=10.1371/journal.pone.0285376&type=printable",
+        "sha256": "9c0bc1b74c05fe45a56931e98e2921be1e7718047363ebf3b546be55bcab2135"
+      }
+    ],
+    "notes": [
+      "reduced for time: 2 of the 5 papers (the two shortest)",
+      "cold = new process including imports and model loads; the OS file cache and downloaded weights are already warm",
+      "without an LLM backend the NLI stage checks the extractive draft",
+      "retrieval quality was not evaluated: no approved question set",
+      "measured on a shared laptop with other applications open and memory in swap",
+      "embedder and NLI forced to CPU: the app's default MPS stalled in GPU waits with memory in swap, so these are not the app's default devices"
+    ]
+  },
+  "metrics": {
+    "e5.cold.imports.seconds": {
+      "mean": 2.1872655210027006,
+      "min": 2.0727265829918906,
+      "max": 2.3018044590135105,
+      "n": 2
+    },
+    "e5.cold.load_embedder.seconds": {
+      "mean": 7.648381042003166,
+      "min": 6.477138667018153,
+      "max": 8.819623416988179,
+      "n": 2
+    },
+    "e5.cold.load_bert.seconds": {
+      "mean": 0.049836833495646715,
+      "min": 0.043868209002539515,
+      "max": 0.055805457988753915,
+      "n": 2
+    },
+    "e5.cold.load_nli.seconds": {
+      "mean": 5.7040976454736665,
+      "min": 5.609293665969744,
+      "max": 5.798901624977589,
+      "n": 2
+    },
+    "e5.cold.ingest.seconds": {
+      "mean": 0.1618263330310583,
+      "min": 0.14857650001067668,
+      "max": 0.17507616605143994,
+      "n": 2
+    },
+    "e5.cold.embed_index.seconds": {
+      "mean": 0.390828937466722,
+      "min": 0.38921570795355365,
+      "max": 0.3924421669798903,
+      "n": 2
+    },
+    "e5.cold.retrieval.seconds": {
+      "mean": 0.016726207977626473,
+      "min": 0.013968582963570952,
+      "max": 0.019483832991681993,
+      "n": 2
+    },
+    "e5.cold.bert_extract.seconds": {
+      "mean": 1.9852129790233448,
+      "min": 1.638795500039123,
+      "max": 2.3316304580075666,
+      "n": 2
+    },
+    "e5.cold.nli_verify_draft.seconds": {
+      "mean": 73.81202706199838,
+      "min": 61.55367520800792,
+      "max": 86.07037891598884,
+      "n": 2
+    },
+    "e5.cold.total.seconds": {
+      "mean": 91.95620256147231,
+      "min": 78.88662395696156,
+      "max": 105.02578116598306,
+      "n": 2
+    },
+    "e5.warm.ingest.seconds": {
+      "mean": 0.15064837448881008,
+      "min": 0.12214295798912644,
+      "max": 0.1791537909884937,
+      "n": 2
+    },
+    "e5.warm.embed_index.seconds": {
+      "mean": 0.3383484374789987,
+      "min": 0.31883687496883795,
+      "max": 0.3578599999891594,
+      "n": 2
+    },
+    "e5.warm.retrieval.seconds": {
+      "mean": 0.004474875022424385,
+      "min": 0.004428750020451844,
+      "max": 0.004521000024396926,
+      "n": 2
+    },
+    "e5.warm.bert_extract.seconds": {
+      "mean": 1.7408581664785743,
+      "min": 1.5884375830064528,
+      "max": 1.8932787499506958,
+      "n": 2
+    },
+    "e5.warm.nli_verify_draft.seconds": {
+      "mean": 92.38247449998744,
+      "min": 63.33485516597284,
+      "max": 121.43009383400204,
+      "n": 2
+    },
+    "e5.warm.total.seconds": {
+      "mean": 94.61680435345625,
+      "min": 65.36879358196165,
+      "max": 123.86481512495084,
+      "n": 2
+    },
+    "e5.chunks_mean": 42.5,
+    "e5.premises_mean": 227.5,
+    "e5.sentences_checked_mean": 10.0
+  }
+}

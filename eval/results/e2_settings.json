@@ -1,0 +1,10 @@
+{
+  "llm": {
+    "backend": "groq",
+    "model": "openai/gpt-oss-20b",
+    "num_ctx": null,
+    "temperature": 1e-08
+  },
+  "n": 10,
+  "cut": 5000
+}
